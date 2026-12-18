@@ -26,7 +26,7 @@
 3. HTML 由 JS 模板字符串生成；插入动态文本必须 `esc()`，属性值 `attr()`（定义在 app.js 顶部）。
 4. **时间固定北京时间 UTC+8**：`config.now_cn()` / `today_cn()` / `iso_now()`。不要用本机时区。
 5. `lhb/holdings_ocr.py` 的 `_PS_SCRIPT` 必须是**纯 ASCII**（PowerShell 脚本里放中文会解析失败）。
-6. **改动后要真验证**：`python -m unittest discover -s tests -q`（当前 69 个测试）、`node --check web\app.js`，再重启源码服务（§2）。涉及打包的改动必须重新打包，并**用包里的 exe** 实测（曾出现源码能跑、冻结包 OCR 失败）。
+6. **改动后要真验证**：`python -m unittest discover -s tests -q`（当前 70 个测试）、`node --check web\app.js`，再重启源码服务（§2）。涉及打包的改动必须重新打包，并**用包里的 exe** 实测（曾出现源码能跑、冻结包 OCR 失败）。
 7. 不要提交 `data/access_token.txt`、用户持仓 `data/holdings.json`、日志、构建产物到 GitHub（见 §9）。
 8. 端口默认 8765，但验证常用 `--port 8793` 等其他端口，不要硬编码。
 9. 不要破坏已有功能：改完跑全量测试；前端没有自动化测试，用 headless Edge + CDP 冒烟（§8 有模板）。
@@ -44,7 +44,7 @@ python app.py --lan        # 手机（局域网）模式
 python app.py --local      # 强制仅本机
 
 # 测试 / 语法
-python -m unittest discover -s tests -q     # 69 tests, OK
+python -m unittest discover -s tests -q     # 70 tests, OK
 node --check web\app.js
 
 # 打包 Windows 便携包（需要 py -3.14 + pyinstaller + pillow）
@@ -80,6 +80,7 @@ app.py                    启动入口（调 lhb.app.main）
 sync_once.py              源码模式单次同步（计划任务用）
 README.md                 用户文档（安装、口径、API 摘要）
 AGENTS.md                 本文件（AI 协作上下文）
+CHANGELOG.md              版本维护更新日志
 lhb/
   config.py               路径、端口、环境变量、北京时间工具、调度时段
   db.py                   SQLite schema / 连接 / meta
@@ -254,6 +255,7 @@ POST：
 12. **K 线点击龙虎榜浮窗**：有龙虎榜记录的蜡烛 `data-lhb-date`，点击弹 `.kline-seat-pop` 展示当天全部席位（alias/dept_name/买入/卖出/净额）与合计。后端 `analytics.get_stock_lhb_daily` 增加 `seats` 明细（查询 `seat_events`，用 `roster.match(dept_name)` 补 alias）。
 13. **合并成本卡片 + K 线 + 明细直接可见**（最新）：`.section-block.stock-costs` 区块内先卡片（含始终展开的 `div.position-events` 席位明细表，替换了 `<details class="events">`），接着 `#stock-kline-slot` 日K图；`#stock-technical-root` 只剩均线/MACD。`renderKlineSlots()`、`stockExtraPayload()` 重构；`drawerKlineExtras()` 已删除（并入 `stockExtraPayload`）。
 14. 其他：`technical.py` 的 K 线 parser 现在保留 `high/low/volume`（东财/腾讯两条路径）；`local_kline.py` 的 bars 也带 `low/volume`；`config` 无改动。
+15. **启动时遇到已运行的实例**：`lhb/app.py` 在端口冲突时检查本机 `/api/health`；若确认是同版本雷达，复用现有服务并打开页面（`--no-browser` 时只提示地址），不再误报启动失败或尝试结束占用端口的进程。新增 `tests/test_app_startup.py` 覆盖该行为。
 
 > ⚠️ 遗留：`web/app.js` 里还留着旧版绘图函数 `buildChartSvg` / `buildKlineChartSvg` / `chartLegendHtml` / `chartCaptionText` / `klineForDrawer`（已无人调用，属于死代码；如需清理可删，但要先 grep 确认无引用）。
 
@@ -279,7 +281,7 @@ POST：
 ### 8.1 自动化
 
 ```powershell
-python -m unittest discover -s tests -q   # 69 tests，当前全 OK
+python -m unittest discover -s tests -q   # 70 tests，当前全 OK
 node --check web\app.js
 ```
 

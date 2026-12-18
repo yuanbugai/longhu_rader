@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+import errno
+import json
 import os
 import shutil
 import subprocess
@@ -14,6 +16,7 @@ from datetime import datetime
 from datetime import time as dtime
 from pathlib import Path
 from typing import Callable
+from urllib.request import urlopen
 
 from . import __version__, config, lan
 from .config import HOST, PORT, today_cn
@@ -146,6 +149,28 @@ def _is_lan_host(host: str) -> bool:
     return host not in {"127.0.0.1", "localhost", "::1"}
 
 
+def _existing_service_url(host: str, port: int) -> str | None:
+    probe_host = {"0.0.0.0": "127.0.0.1", "::": "::1", "": "127.0.0.1"}.get(
+        host, host
+    )
+    probe_authority = f"[{probe_host}]" if ":" in probe_host else probe_host
+    probe_url = f"http://{probe_authority}:{port}/api/health"
+    try:
+        with urlopen(probe_url, timeout=1.5) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except (OSError, ValueError, UnicodeError):
+        return None
+    if (
+        not isinstance(payload, dict)
+        or payload.get("ok") is not True
+        or payload.get("version") != __version__
+    ):
+        return None
+
+    browser_authority = f"[{probe_host}]" if ":" in probe_host else probe_host
+    return f"http://{browser_authority}:{port}/"
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="龙虎游资成本雷达本地服务")
     parser.add_argument(
@@ -191,6 +216,28 @@ def main(argv: list[str] | None = None) -> int:
             trust_loopback=config.TRUST_LOOPBACK,
         )
     except OSError as exc:
+        address_in_use = (
+            getattr(exc, "winerror", None) == 10048
+            or exc.errno == errno.EADDRINUSE
+        )
+        existing_url = (
+            _existing_service_url(host, args.port) if address_in_use else None
+        )
+        if existing_url:
+            print("检测到该端口上的龙虎雷达已经在运行。")
+            if args.no_browser:
+                print(f"正在运行的服务地址：{existing_url}")
+            else:
+                try:
+                    opened = webbrowser.open(existing_url)
+                except webbrowser.Error as browser_exc:
+                    print(f"无法自动打开浏览器，请手动访问：{existing_url}（{browser_exc}）")
+                else:
+                    if opened:
+                        print("已打开正在运行的页面。")
+                    else:
+                        print(f"请访问：{existing_url}")
+            return 0
         print(f"无法启动服务：{exc}")
         print(f"端口 {args.port} 可能已被占用，或者本机防火墙不允许绑定 {host}。")
         print("请关闭已经运行的龙虎雷达窗口后重试。")
