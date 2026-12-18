@@ -1,0 +1,1660 @@
+{
+  "as_of": "2026-12-17T12:54:09.677559+08:00",
+  "model_version": "prob-v1.0-20261217",
+  "feature_basis": {
+    "latest_bar_date": "2026-12-17",
+    "last_completed_session": "2026-12-16",
+    "is_intraday_provisional": true,
+    "stale_after_close": false,
+    "data_fetched_at": "2026-12-17T12:39:32.087709+08:00",
+    "data_asof_used_for_session_completeness": "2026-12-17T12:39:32.087709+08:00",
+    "source": "Eastmoney public push2his kline/index APIs (universe snapshot push2.eastmoney.com/api/qt/clist/get)"
+  },
+  "target_stock": {
+    "code": "002642",
+    "name": "荣联科技",
+    "feature_date": "2026-12-17",
+    "date": "2026-12-18",
+    "up_prob": 0.5252157407179265,
+    "down_prob": 0.47478425928207346,
+    "ci_95": [
+      0.4187946496169411,
+      0.7391600120767886
+    ],
+    "ci_95_method": "envelope of validation-date bootstrap calibration CI, LR/LightGBM spread, and Wilson 95% CIs of historical analog events with n>=50: ret_3_le_-25pct, down_streak_ge_3_and_ret20_ge_30pct. Exact-state sparse analogs are reported separately and are inconclusive.",
+    "ci_95_model_only": [
+      0.47881404178897047,
+      0.5689261258913074
+    ],
+    "ci_95_calibration_bootstrap": [
+      0.47881404178897047,
+      0.5689261258913074
+    ],
+    "model_spread_lr_lgbm": [
+      0.48709181024052844,
+      0.529451732993193
+    ],
+    "p_logistic": 0.48709181024052844,
+    "p_lightgbm": 0.529451732993193,
+    "ensemble_weight_lr": 0.1,
+    "feature_percentiles": {
+      "ret_1": {
+        "value": -0.09999999999999998,
+        "train_percentile": 0.0075245309878489
+      },
+      "ret_3": {
+        "value": -0.27062228654124454,
+        "train_percentile": 0.00027962784076465507
+      },
+      "ret_5": {
+        "value": -0.28051391862955033,
+        "train_percentile": 0.000864304235090752
+      },
+      "ret_20": {
+        "value": 0.5272727272727273,
+        "train_percentile": 0.9773755656108597
+      },
+      "ret_60": {
+        "value": 0.4566473988439306,
+        "train_percentile": 0.8936143169454471
+      },
+      "rsi_14": {
+        "value": 47.19334662360866,
+        "train_percentile": 0.40421475418170727
+      },
+      "limit_down_streak": {
+        "value": 3.0,
+        "train_percentile": 1.0
+      },
+      "down_streak": {
+        "value": 4.0,
+        "train_percentile": 0.9720880573491281
+      },
+      "turnover_ratio_5": {
+        "value": 0.6489285517545309,
+        "train_percentile": 0.13493314352534444
+      },
+      "vol_ratio_5": {
+        "value": 0.6488838069404347,
+        "train_percentile": 0.1342467842798312
+      },
+      "mkt_breadth_up": {
+        "value": 0.61,
+        "train_percentile": 0.63963597539275
+      }
+    },
+    "analogs": {
+      "limit_down_streak_ge_3": {
+        "n": 4,
+        "up_rate": 0.5,
+        "wilson_ci_95": [
+          0.15003898915214947,
+          0.8499610108478506
+        ]
+      },
+      "ret_3_le_-25pct": {
+        "n": 59,
+        "up_rate": 0.6271186440677966,
+        "wilson_ci_95": [
+          0.4995359106706382,
+          0.7391600120767886
+        ]
+      },
+      "ret_5_le_-30pct": {
+        "n": 35,
+        "up_rate": 0.5428571428571428,
+        "wilson_ci_95": [
+          0.3818972506848375,
+          0.6953398071159278
+        ]
+      },
+      "ret_3_le_-25pct_and_ret20_ge_30pct": {
+        "n": 2,
+        "up_rate": 0.0,
+        "wilson_ci_95": [
+          0.0,
+          0.6576197724933469
+        ]
+      },
+      "down_streak_ge_3_and_ret20_ge_30pct": {
+        "n": 344,
+        "up_rate": 0.47093023255813954,
+        "wilson_ci_95": [
+          0.4187946496169411,
+          0.5237078914320554
+        ]
+      }
+    },
+    "ci_meta": {
+      "n_valid": 11797,
+      "valid_dates": 126
+    },
+    "last_price": 10.08,
+    "last_pct_chg": -10.0,
+    "point_basis": "盘中暂定：以 2026-12-17 盘中最新价 10.08 元暂作当日收盘价，当日成交量/成交额/换手率尚不完整；2026-12-18 收盘后应用 --refresh 重算",
+    "summary": "模型对 002642（荣联科技）下一交易日（2026-12-18）收盘价高于 2026-12-17 收盘价的概率估计为 52.5%（95%区间 41.9%–73.9%）；下跌/平盘概率 47.5%（平盘计入非上涨）。模型为 Platt 校准后的 ensemble，样本外对常数基率没有可靠优势（详见 report.md）。当前特征基于 2026-12-17 盘中不完整日线，属于盘中暂定值，收盘后需重算。该状态（连续3个跌停、20日累计仍上涨约53%、3日累计下跌约27%）处于训练样本极端尾部：训练集中3连跌停样本仅4个，区间已并入样本量≥50的历史近似形态频率不确定性，精确同形态样本不足。"
+  },
+  "market": {
+    "index": "上证指数(000001)",
+    "index_code": "000001",
+    "date": "2026-12-18",
+    "feature_date": "2026-12-17",
+    "up_prob": 0.37985100892701323,
+    "down_prob": 0.6201489910729867,
+    "ci_95": [
+      0.15823512425164474,
+      0.5986176076405608
+    ],
+    "last_index_level": 3617.75,
+    "point_basis": "盘中暂定：以 2026-12-17 盘中最新指数点位 3617.75 暂作当日收盘，市场宽度/成交额亦为不完整当日值；收盘后应用 --refresh 重算",
+    "summary": "上证指数下一交易日（2026-12-18）收涨概率约 38.0%（95%区间约 15.8%–59.9%）。该口径为 P(下一交易日收盘 > 当日收盘)，平盘计入非上涨。市场模型仅用约2年日线训练，样本外 AUC≈0.49、对常数基率没有可靠优势；该值仅为研究性市场参考，盘中暂定，收盘后需重算。"
+  },
+  "training": {
+    "universe_size": 100,
+    "sample_count": 73372,
+    "train_period": "2023-10-09..2025-06-30",
+    "valid_period": "2025-07-01..2025-12-31",
+    "test_period": "2026-01-01..2026-12-15 (feature dates; labels use the next session's close, through 2026-12-16)",
+    "target_stock_excluded_from_training": true,
+    "counts": {
+      "universe_size": 100,
+      "train_rows": 39329,
+      "valid_rows": 11797,
+      "test_rows": 22246,
+      "train_dates": 419,
+      "valid_dates": 126,
+      "test_dates": 230
+    },
+    "metrics": {
+      "stock_validation": {
+        "logistic_calibrated": {
+          "n": 11797,
+          "base_rate": 0.505891328303806,
+          "mean_pred": 0.5058791659724793,
+          "accuracy": 0.5021615664999576,
+          "brier": 0.249784078007531,
+          "log_loss": 0.6927133633775405,
+          "auc": 0.5089682860542439,
+          "calibration_slope": 1.0061653291898789,
+          "calibration_intercept": -2.0317132398209965e-05,
+          "daily_accuracy_mean": 0.5022215519850625,
+          "daily_accuracy_std": 0.17301227002267894,
+          "share_days_accuracy_above_50": 0.5317460317460317,
+          "n_days": 126,
+          "reliability": [
+            {
+              "bin": 0,
+              "n": 1180,
+              "mean_pred": 0.4820760035950413,
+              "empirical": 0.5305084745762711
+            },
+            {
+              "bin": 1,
+              "n": 1180,
+              "mean_pred": 0.4928764150038523,
+              "empirical": 0.5228813559322034
+            },
+            {
+              "bin": 2,
+              "n": 1179,
+              "mean_pred": 0.49760705037568936,
+              "empirical": 0.4673452078032231
+            },
+            {
+              "bin": 3,
+              "n": 1180,
+              "mean_pred": 0.5010684576995222,
+              "empirical": 0.5033898305084745
+            },
+            {
+              "bin": 4,
+              "n": 1180,
+              "mean_pred": 0.5041399319311712,
+              "empirical": 0.4940677966101695
+            },
+            {
+              "bin": 5,
+              "n": 1179,
+              "mean_pred": 0.5072750916706051,
+              "empirical": 0.48006785411365566
+            },
+            {
+              "bin": 6,
+              "n": 1180,
+              "mean_pred": 0.5105097891448468,
+              "empirical": 0.46779661016949153
+            },
+            {
+              "bin": 7,
+              "n": 1179,
+              "mean_pred": 0.5141689431046909,
+              "empirical": 0.5038167938931297
+            },
+            {
+              "bin": 8,
+              "n": 1180,
+              "mean_pred": 0.519165584640445,
+              "empirical": 0.5169491525423728
+            },
+            {
+              "bin": 9,
+              "n": 1180,
+              "mean_pred": 0.5299055905142114,
+              "empirical": 0.5720338983050848
+            }
+          ]
+        },
+        "lgbm_calibrated": {
+          "n": 11797,
+          "base_rate": 0.505891328303806,
+          "mean_pred": 0.5059694241798323,
+          "accuracy": 0.5300500127150971,
+          "brier": 0.24899246704521896,
+          "log_loss": 0.6911303200296381,
+          "auc": 0.5327248987796527,
+          "calibration_slope": 0.9921776865402923,
+          "calibration_intercept": -0.00011879992129455036,
+          "daily_accuracy_mean": 0.53001679619059,
+          "daily_accuracy_std": 0.22342304881400613,
+          "share_days_accuracy_above_50": 0.5158730158730159,
+          "n_days": 126,
+          "reliability": [
+            {
+              "bin": 0,
+              "n": 1180,
+              "mean_pred": 0.46732022396423634,
+              "empirical": 0.5508474576271186
+            },
+            {
+              "bin": 1,
+              "n": 1180,
+              "mean_pred": 0.4741221981977955,
+              "empirical": 0.42542372881355933
+            },
+            {
+              "bin": 2,
+              "n": 1179,
+              "mean_pred": 0.4806831779302715,
+              "empirical": 0.4223918575063613
+            },
+            {
+              "bin": 3,
+              "n": 1180,
+              "mean_pred": 0.48661522380780825,
+              "empirical": 0.5084745762711864
+            },
+            {
+              "bin": 4,
+              "n": 1180,
+              "mean_pred": 0.49235987067616827,
+              "empirical": 0.4915254237288136
+            },
+            {
+              "bin": 5,
+              "n": 1179,
+              "mean_pred": 0.5043996031067466,
+              "empirical": 0.46225614927905007
+            },
+            {
+              "bin": 6,
+              "n": 1180,
+              "mean_pred": 0.5161151322842578,
+              "empirical": 0.588135593220339
+            },
+            {
+              "bin": 7,
+              "n": 1179,
+              "mean_pred": 0.5267355330688768,
+              "empirical": 0.5216284987277354
+            },
+            {
+              "bin": 8,
+              "n": 1180,
+              "mean_pred": 0.5410929081812663,
+              "empirical": 0.5516949152542373
+            },
+            {
+              "bin": 9,
+              "n": 1180,
+              "mean_pred": 0.5702452095991711,
+              "empirical": 0.5364406779661017
+            }
+          ]
+        },
+        "ensemble_calibrated": {
+          "n": 11797,
+          "base_rate": 0.505891328303806,
+          "mean_pred": 0.5059603983590969,
+          "accuracy": 0.5286089683817919,
+          "brier": 0.24898639353166177,
+          "log_loss": 0.6911165913605175,
+          "auc": 0.5331692110309136,
+          "calibration_slope": 1.0964736576257368,
+          "calibration_intercept": -0.0025365537961142197,
+          "daily_accuracy_mean": 0.5285723916919645,
+          "daily_accuracy_std": 0.21979401342500315,
+          "share_days_accuracy_above_50": 0.5158730158730159,
+          "n_days": 126,
+          "reliability": [
+            {
+              "bin": 0,
+              "n": 1180,
+              "mean_pred": 0.4703548131627099,
+              "empirical": 0.5161016949152543
+            },
+            {
+              "bin": 1,
+              "n": 1180,
+              "mean_pred": 0.4768023400567552,
+              "empirical": 0.49491525423728816
+            },
+            {
+              "bin": 2,
+              "n": 1179,
+              "mean_pred": 0.48262459484286657,
+              "empirical": 0.4003392705682782
+            },
+            {
+              "bin": 3,
+              "n": 1180,
+              "mean_pred": 0.488065948343044,
+              "empirical": 0.48898305084745763
+            },
+            {
+              "bin": 4,
+              "n": 1180,
+              "mean_pred": 0.4946157091024592,
+              "empirical": 0.49915254237288137
+            },
+            {
+              "bin": 5,
+              "n": 1179,
+              "mean_pred": 0.5044681822907005,
+              "empirical": 0.46480067854113655
+            },
+            {
+              "bin": 6,
+              "n": 1180,
+              "mean_pred": 0.5153557203472982,
+              "empirical": 0.5813559322033899
+            },
+            {
+              "bin": 7,
+              "n": 1179,
+              "mean_pred": 0.5248466018016275,
+              "empirical": 0.5004240882103478
+            },
+            {
+              "bin": 8,
+              "n": 1180,
+              "mean_pred": 0.5379234174945191,
+              "empirical": 0.5423728813559322
+            },
+            {
+              "bin": 9,
+              "n": 1180,
+              "mean_pred": 0.5645416207115803,
+              "empirical": 0.5703389830508474
+            }
+          ]
+        }
+      },
+      "stock_test": {
+        "logistic_calibrated": {
+          "n": 22246,
+          "base_rate": 0.4853906320237346,
+          "mean_pred": 0.5198421812960807,
+          "accuracy": 0.4928076957655309,
+          "brier": 0.25017804064687804,
+          "log_loss": 0.6934965730713796,
+          "auc": 0.5292939872655456,
+          "calibration_slope": 1.7387504476427624,
+          "calibration_intercept": -0.1970868559744168,
+          "daily_accuracy_mean": 0.49300908088497947,
+          "daily_accuracy_std": 0.21048104848290627,
+          "share_days_accuracy_above_50": 0.45217391304347826,
+          "n_days": 230,
+          "reliability": [
+            {
+              "bin": 0,
+              "n": 2225,
+              "mean_pred": 0.4925871384371531,
+              "empirical": 0.461123595505618
+            },
+            {
+              "bin": 1,
+              "n": 2225,
+              "mean_pred": 0.5035277516734414,
+              "empirical": 0.4449438202247191
+            },
+            {
+              "bin": 2,
+              "n": 2224,
+              "mean_pred": 0.5083481395005833,
+              "empirical": 0.47032374100719426
+            },
+            {
+              "bin": 3,
+              "n": 2225,
+              "mean_pred": 0.5122469057278305,
+              "empirical": 0.45348314606741574
+            },
+            {
+              "bin": 4,
+              "n": 2224,
+              "mean_pred": 0.5157452603483179,
+              "empirical": 0.47302158273381295
+            },
+            {
+              "bin": 5,
+              "n": 2225,
+              "mean_pred": 0.5194827110589105,
+              "empirical": 0.5164044943820225
+            },
+            {
+              "bin": 6,
+              "n": 2224,
+              "mean_pred": 0.5236867944134301,
+              "empirical": 0.5085431654676259
+            },
+            {
+              "bin": 7,
+              "n": 2225,
+              "mean_pred": 0.5290750052448253,
+              "empirical": 0.4898876404494382
+            },
+            {
+              "bin": 8,
+              "n": 2224,
+              "mean_pred": 0.5366949127409143,
+              "empirical": 0.4748201438848921
+            },
+            {
+              "bin": 9,
+              "n": 2225,
+              "mean_pred": 0.5570294888184659,
+              "empirical": 0.5613483146067416
+            }
+          ]
+        },
+        "lgbm_calibrated": {
+          "n": 22246,
+          "base_rate": 0.4853906320237346,
+          "mean_pred": 0.5218447086039438,
+          "accuracy": 0.4933471185831161,
+          "brier": 0.2528325095539686,
+          "log_loss": 0.6988782761443225,
+          "auc": 0.49359604601053925,
+          "calibration_slope": -0.30893852262514154,
+          "calibration_intercept": -0.031354562043098486,
+          "daily_accuracy_mean": 0.49353890081108115,
+          "daily_accuracy_std": 0.2311233530083955,
+          "share_days_accuracy_above_50": 0.46956521739130436,
+          "n_days": 230,
+          "reliability": [
+            {
+              "bin": 0,
+              "n": 2225,
+              "mean_pred": 0.4737562897009652,
+              "empirical": 0.47460674157303373
+            },
+            {
+              "bin": 1,
+              "n": 2225,
+              "mean_pred": 0.4863084667924511,
+              "empirical": 0.4952808988764045
+            },
+            {
+              "bin": 2,
+              "n": 2224,
+              "mean_pred": 0.49601078992218167,
+              "empirical": 0.47571942446043164
+            },
+            {
+              "bin": 3,
+              "n": 2225,
+              "mean_pred": 0.5054386469060398,
+              "empirical": 0.49258426966292135
+            },
+            {
+              "bin": 4,
+              "n": 2224,
+              "mean_pred": 0.5154943757195665,
+              "empirical": 0.46672661870503596
+            },
+            {
+              "bin": 5,
+              "n": 2225,
+              "mean_pred": 0.5244545131959518,
+              "empirical": 0.5038202247191012
+            },
+            {
+              "bin": 6,
+              "n": 2224,
+              "mean_pred": 0.5311911713639714,
+              "empirical": 0.5472122302158273
+            },
+            {
+              "bin": 7,
+              "n": 2225,
+              "mean_pred": 0.5425923575613635,
+              "empirical": 0.48719101123595504
+            },
+            {
+              "bin": 8,
+              "n": 2224,
+              "mean_pred": 0.5585127363813572,
+              "empirical": 0.4851618705035971
+            },
+            {
+              "bin": 9,
+              "n": 2225,
+              "mean_pred": 0.5846939543333308,
+              "empirical": 0.4256179775280899
+            }
+          ]
+        },
+        "ensemble_calibrated": {
+          "n": 22246,
+          "base_rate": 0.4853906320237346,
+          "mean_pred": 0.5216444558731577,
+          "accuracy": 0.4934370223860469,
+          "brier": 0.2524653121241264,
+          "log_loss": 0.6981302246458005,
+          "auc": 0.4962384330043261,
+          "calibration_slope": -0.2711331226193556,
+          "calibration_intercept": -0.03501945134849984,
+          "daily_accuracy_mean": 0.4935738206566284,
+          "daily_accuracy_std": 0.2296646421409024,
+          "share_days_accuracy_above_50": 0.47391304347826085,
+          "n_days": 230,
+          "reliability": [
+            {
+              "bin": 0,
+              "n": 2225,
+              "mean_pred": 0.47752492891371606,
+              "empirical": 0.4759550561797753
+            },
+            {
+              "bin": 1,
+              "n": 2225,
+              "mean_pred": 0.4894819513102177,
+              "empirical": 0.48719101123595504
+            },
+            {
+              "bin": 2,
+              "n": 2224,
+              "mean_pred": 0.49815444369380646,
+              "empirical": 0.48651079136690645
+            },
+            {
+              "bin": 3,
+              "n": 2225,
+              "mean_pred": 0.506997815524059,
+              "empirical": 0.4934831460674157
+            },
+            {
+              "bin": 4,
+              "n": 2224,
+              "mean_pred": 0.5156817950189687,
+              "empirical": 0.4550359712230216
+            },
+            {
+              "bin": 5,
+              "n": 2225,
+              "mean_pred": 0.5235033547772034,
+              "empirical": 0.508314606741573
+            },
+            {
+              "bin": 6,
+              "n": 2224,
+              "mean_pred": 0.5301192249589419,
+              "empirical": 0.5431654676258992
+            },
+            {
+              "bin": 7,
+              "n": 2225,
+              "mean_pred": 0.5408556687280317,
+              "empirical": 0.49303370786516854
+            },
+            {
+              "bin": 8,
+              "n": 2224,
+              "mean_pred": 0.5548745231554381,
+              "empirical": 0.4806654676258993
+            },
+            {
+              "bin": 9,
+              "n": 2225,
+              "mean_pred": 0.5792563592414557,
+              "empirical": 0.430561797752809
+            }
+          ]
+        },
+        "ensemble_at_best_validation_weight": {
+          "n": 22246,
+          "base_rate": 0.4853906320237346,
+          "mean_pred": 0.5216444558731577,
+          "accuracy": 0.4934370223860469,
+          "brier": 0.2524653121241264,
+          "log_loss": 0.6981302246458005,
+          "auc": 0.4962384330043261,
+          "calibration_slope": -0.2711331226193556,
+          "calibration_intercept": -0.03501945134849984,
+          "daily_accuracy_mean": 0.4935738206566284,
+          "daily_accuracy_std": 0.2296646421409024,
+          "share_days_accuracy_above_50": 0.47391304347826085,
+          "n_days": 230,
+          "reliability": [
+            {
+              "bin": 0,
+              "n": 2225,
+              "mean_pred": 0.47752492891371606,
+              "empirical": 0.4759550561797753
+            },
+            {
+              "bin": 1,
+              "n": 2225,
+              "mean_pred": 0.4894819513102177,
+              "empirical": 0.48719101123595504
+            },
+            {
+              "bin": 2,
+              "n": 2224,
+              "mean_pred": 0.49815444369380646,
+              "empirical": 0.48651079136690645
+            },
+            {
+              "bin": 3,
+              "n": 2225,
+              "mean_pred": 0.506997815524059,
+              "empirical": 0.4934831460674157
+            },
+            {
+              "bin": 4,
+              "n": 2224,
+              "mean_pred": 0.5156817950189687,
+              "empirical": 0.4550359712230216
+            },
+            {
+              "bin": 5,
+              "n": 2225,
+              "mean_pred": 0.5235033547772034,
+              "empirical": 0.508314606741573
+            },
+            {
+              "bin": 6,
+              "n": 2224,
+              "mean_pred": 0.5301192249589419,
+              "empirical": 0.5431654676258992
+            },
+            {
+              "bin": 7,
+              "n": 2225,
+              "mean_pred": 0.5408556687280317,
+              "empirical": 0.49303370786516854
+            },
+            {
+              "bin": 8,
+              "n": 2224,
+              "mean_pred": 0.5548745231554381,
+              "empirical": 0.4806654676258993
+            },
+            {
+              "bin": 9,
+              "n": 2225,
+              "mean_pred": 0.5792563592414557,
+              "empirical": 0.430561797752809
+            }
+          ]
+        },
+        "chosen": {
+          "n": 22246,
+          "base_rate": 0.4853906320237346,
+          "mean_pred": 0.5216444558731577,
+          "accuracy": 0.4934370223860469,
+          "brier": 0.2524653121241264,
+          "log_loss": 0.6981302246458005,
+          "auc": 0.4962384330043261,
+          "calibration_slope": -0.2711331226193556,
+          "calibration_intercept": -0.03501945134849984,
+          "daily_accuracy_mean": 0.4935738206566284,
+          "daily_accuracy_std": 0.2296646421409024,
+          "share_days_accuracy_above_50": 0.47391304347826085,
+          "n_days": 230,
+          "reliability": [
+            {
+              "bin": 0,
+              "n": 2225,
+              "mean_pred": 0.47752492891371606,
+              "empirical": 0.4759550561797753
+            },
+            {
+              "bin": 1,
+              "n": 2225,
+              "mean_pred": 0.4894819513102177,
+              "empirical": 0.48719101123595504
+            },
+            {
+              "bin": 2,
+              "n": 2224,
+              "mean_pred": 0.49815444369380646,
+              "empirical": 0.48651079136690645
+            },
+            {
+              "bin": 3,
+              "n": 2225,
+              "mean_pred": 0.506997815524059,
+              "empirical": 0.4934831460674157
+            },
+            {
+              "bin": 4,
+              "n": 2224,
+              "mean_pred": 0.5156817950189687,
+              "empirical": 0.4550359712230216
+            },
+            {
+              "bin": 5,
+              "n": 2225,
+              "mean_pred": 0.5235033547772034,
+              "empirical": 0.508314606741573
+            },
+            {
+              "bin": 6,
+              "n": 2224,
+              "mean_pred": 0.5301192249589419,
+              "empirical": 0.5431654676258992
+            },
+            {
+              "bin": 7,
+              "n": 2225,
+              "mean_pred": 0.5408556687280317,
+              "empirical": 0.49303370786516854
+            },
+            {
+              "bin": 8,
+              "n": 2224,
+              "mean_pred": 0.5548745231554381,
+              "empirical": 0.4806654676258993
+            },
+            {
+              "bin": 9,
+              "n": 2225,
+              "mean_pred": 0.5792563592414557,
+              "empirical": 0.430561797752809
+            }
+          ]
+        },
+        "constant_train_base_rate": {
+          "n": 22246,
+          "base_rate": 0.4853906320237346,
+          "mean_pred": 0.4871977421241323,
+          "accuracy": 0.5146093679762654,
+          "brier": 0.2497898320142491,
+          "log_loss": 0.692726788531552,
+          "auc": 0.5,
+          "calibration_slope": 0.002986152188091688,
+          "calibration_intercept": -0.058300253330168174,
+          "daily_accuracy_mean": 0.5143981847841311,
+          "daily_accuracy_std": 0.23076334068839358,
+          "share_days_accuracy_above_50": 0.5347826086956522,
+          "n_days": 230,
+          "reliability": [
+            {
+              "bin": 0,
+              "n": 2225,
+              "mean_pred": 0.48719774212413236,
+              "empirical": 0.4970786516853933
+            },
+            {
+              "bin": 1,
+              "n": 2225,
+              "mean_pred": 0.48719774212413236,
+              "empirical": 0.48269662921348316
+            },
+            {
+              "bin": 2,
+              "n": 2224,
+              "mean_pred": 0.4871977421241323,
+              "empirical": 0.48785971223021585
+            },
+            {
+              "bin": 3,
+              "n": 2225,
+              "mean_pred": 0.48719774212413236,
+              "empirical": 0.4764044943820225
+            },
+            {
+              "bin": 4,
+              "n": 2224,
+              "mean_pred": 0.4871977421241323,
+              "empirical": 0.47077338129496404
+            },
+            {
+              "bin": 5,
+              "n": 2225,
+              "mean_pred": 0.48719774212413236,
+              "empirical": 0.4907865168539326
+            },
+            {
+              "bin": 6,
+              "n": 2224,
+              "mean_pred": 0.4871977421241323,
+              "empirical": 0.48606115107913667
+            },
+            {
+              "bin": 7,
+              "n": 2225,
+              "mean_pred": 0.48719774212413236,
+              "empirical": 0.48629213483146067
+            },
+            {
+              "bin": 8,
+              "n": 2224,
+              "mean_pred": 0.4871977421241323,
+              "empirical": 0.483363309352518
+            },
+            {
+              "bin": 9,
+              "n": 2225,
+              "mean_pred": 0.48719774212413236,
+              "empirical": 0.49258426966292135
+            }
+          ]
+        },
+        "always_up": {
+          "n": 22246,
+          "base_rate": 0.4853906320237346,
+          "mean_pred": 0.9999990000000003,
+          "accuracy": 0.4853906320237346,
+          "brier": 0.5146083387585294,
+          "log_loss": 7.109591641879493,
+          "auc": 0.5,
+          "calibration_slope": -0.004208967660894603,
+          "calibration_intercept": -0.00030465526032495547,
+          "daily_accuracy_mean": 0.4856018152158688,
+          "daily_accuracy_std": 0.23076334068839358,
+          "share_days_accuracy_above_50": 0.4652173913043478,
+          "n_days": 230,
+          "reliability": [
+            {
+              "bin": 0,
+              "n": 2225,
+              "mean_pred": 0.999999,
+              "empirical": 0.4970786516853933
+            },
+            {
+              "bin": 1,
+              "n": 2225,
+              "mean_pred": 0.999999,
+              "empirical": 0.48269662921348316
+            },
+            {
+              "bin": 2,
+              "n": 2224,
+              "mean_pred": 0.9999990000000001,
+              "empirical": 0.48785971223021585
+            },
+            {
+              "bin": 3,
+              "n": 2225,
+              "mean_pred": 0.999999,
+              "empirical": 0.4764044943820225
+            },
+            {
+              "bin": 4,
+              "n": 2224,
+              "mean_pred": 0.9999990000000001,
+              "empirical": 0.47077338129496404
+            },
+            {
+              "bin": 5,
+              "n": 2225,
+              "mean_pred": 0.999999,
+              "empirical": 0.4907865168539326
+            },
+            {
+              "bin": 6,
+              "n": 2224,
+              "mean_pred": 0.9999990000000001,
+              "empirical": 0.48606115107913667
+            },
+            {
+              "bin": 7,
+              "n": 2225,
+              "mean_pred": 0.999999,
+              "empirical": 0.48629213483146067
+            },
+            {
+              "bin": 8,
+              "n": 2224,
+              "mean_pred": 0.9999990000000001,
+              "empirical": 0.483363309352518
+            },
+            {
+              "bin": 9,
+              "n": 2225,
+              "mean_pred": 0.999999,
+              "empirical": 0.49258426966292135
+            }
+          ]
+        },
+        "yesterday_reversal_rule": {
+          "n": 22246,
+          "base_rate": 0.4853906320237346,
+          "mean_pred": 0.5007596871347658,
+          "accuracy": 0.5112829272678234,
+          "brier": 0.2513717072732177,
+          "log_loss": 0.695908195625013,
+          "auc": 0.5115147287673558,
+          "calibration_slope": 0.22963527856606275,
+          "calibration_intercept": -0.05920151446441624,
+          "daily_accuracy_mean": 0.5114080459213134,
+          "daily_accuracy_std": 0.15574228495201445,
+          "share_days_accuracy_above_50": 0.5347826086956522,
+          "n_days": 230,
+          "reliability": [
+            {
+              "bin": 0,
+              "n": 2225,
+              "mean_pred": 0.45,
+              "empirical": 0.4849438202247191
+            },
+            {
+              "bin": 1,
+              "n": 2225,
+              "mean_pred": 0.45,
+              "empirical": 0.47685393258426967
+            },
+            {
+              "bin": 2,
+              "n": 2224,
+              "mean_pred": 0.45,
+              "empirical": 0.4626798561151079
+            },
+            {
+              "bin": 3,
+              "n": 2225,
+              "mean_pred": 0.45,
+              "empirical": 0.47730337078651686
+            },
+            {
+              "bin": 4,
+              "n": 2224,
+              "mean_pred": 0.4575989208633094,
+              "empirical": 0.47077338129496404
+            },
+            {
+              "bin": 5,
+              "n": 2225,
+              "mean_pred": 0.55,
+              "empirical": 0.48943820224719103
+            },
+            {
+              "bin": 6,
+              "n": 2224,
+              "mean_pred": 0.55,
+              "empirical": 0.48830935251798563
+            },
+            {
+              "bin": 7,
+              "n": 2225,
+              "mean_pred": 0.55,
+              "empirical": 0.49797752808988766
+            },
+            {
+              "bin": 8,
+              "n": 2224,
+              "mean_pred": 0.55,
+              "empirical": 0.5008992805755396
+            },
+            {
+              "bin": 9,
+              "n": 2225,
+              "mean_pred": 0.55,
+              "empirical": 0.5047191011235955
+            }
+          ]
+        }
+      },
+      "market_test": {
+        "logistic_calibrated": {
+          "n": 230,
+          "base_rate": 0.5347826086956522,
+          "mean_pred": 0.5025779846882027,
+          "accuracy": 0.5130434782608696,
+          "brier": 0.2710645847573598,
+          "log_loss": 0.7454268264652153,
+          "auc": 0.4927437124838539,
+          "calibration_slope": -0.2200167159629172,
+          "calibration_intercept": 0.13952854400215933,
+          "daily_accuracy_mean": 0.5130434782608696,
+          "daily_accuracy_std": 0.5009199814298778,
+          "share_days_accuracy_above_50": 0.5130434782608696,
+          "n_days": 230,
+          "reliability": [
+            {
+              "bin": 0,
+              "n": 23,
+              "mean_pred": 0.24609684448507374,
+              "empirical": 0.6956521739130435
+            },
+            {
+              "bin": 1,
+              "n": 23,
+              "mean_pred": 0.3767414207289787,
+              "empirical": 0.43478260869565216
+            },
+            {
+              "bin": 2,
+              "n": 23,
+              "mean_pred": 0.43238446415001935,
+              "empirical": 0.43478260869565216
+            },
+            {
+              "bin": 3,
+              "n": 23,
+              "mean_pred": 0.47157437742838587,
+              "empirical": 0.5217391304347826
+            },
+            {
+              "bin": 4,
+              "n": 23,
+              "mean_pred": 0.5043322167580452,
+              "empirical": 0.5652173913043478
+            },
+            {
+              "bin": 5,
+              "n": 23,
+              "mean_pred": 0.5271978119072877,
+              "empirical": 0.5217391304347826
+            },
+            {
+              "bin": 6,
+              "n": 23,
+              "mean_pred": 0.5621328701152938,
+              "empirical": 0.4782608695652174
+            },
+            {
+              "bin": 7,
+              "n": 23,
+              "mean_pred": 0.5992961746897442,
+              "empirical": 0.7391304347826086
+            },
+            {
+              "bin": 8,
+              "n": 23,
+              "mean_pred": 0.632371150173242,
+              "empirical": 0.5217391304347826
+            },
+            {
+              "bin": 9,
+              "n": 23,
+              "mean_pred": 0.6736525164459567,
+              "empirical": 0.43478260869565216
+            }
+          ]
+        },
+        "constant_train_base_rate": {
+          "n": 230,
+          "base_rate": 0.5347826086956522,
+          "mean_pred": 0.5202863961813842,
+          "accuracy": 0.5347826086956522,
+          "brier": 0.2490003103095839,
+          "log_loss": 0.6911469291161418,
+          "auc": 0.5,
+          "calibration_slope": 0.011239461687857952,
+          "calibration_intercept": 0.13843380296198987,
+          "daily_accuracy_mean": 0.5347826086956522,
+          "daily_accuracy_std": 0.49987657485546866,
+          "share_days_accuracy_above_50": 0.5347826086956522,
+          "n_days": 230,
+          "reliability": [
+            {
+              "bin": 0,
+              "n": 23,
+              "mean_pred": 0.5202863961813843,
+              "empirical": 0.5652173913043478
+            },
+            {
+              "bin": 1,
+              "n": 23,
+              "mean_pred": 0.5202863961813843,
+              "empirical": 0.5652173913043478
+            },
+            {
+              "bin": 2,
+              "n": 23,
+              "mean_pred": 0.5202863961813843,
+              "empirical": 0.6086956521739131
+            },
+            {
+              "bin": 3,
+              "n": 23,
+              "mean_pred": 0.5202863961813843,
+              "empirical": 0.4782608695652174
+            },
+            {
+              "bin": 4,
+              "n": 23,
+              "mean_pred": 0.5202863961813843,
+              "empirical": 0.5217391304347826
+            },
+            {
+              "bin": 5,
+              "n": 23,
+              "mean_pred": 0.5202863961813843,
+              "empirical": 0.4782608695652174
+            },
+            {
+              "bin": 6,
+              "n": 23,
+              "mean_pred": 0.5202863961813843,
+              "empirical": 0.6521739130434783
+            },
+            {
+              "bin": 7,
+              "n": 23,
+              "mean_pred": 0.5202863961813843,
+              "empirical": 0.5217391304347826
+            },
+            {
+              "bin": 8,
+              "n": 23,
+              "mean_pred": 0.5202863961813843,
+              "empirical": 0.5217391304347826
+            },
+            {
+              "bin": 9,
+              "n": 23,
+              "mean_pred": 0.5202863961813843,
+              "empirical": 0.43478260869565216
+            }
+          ]
+        }
+      }
+    },
+    "model_config": {
+      "seed": 20261217,
+      "logistic_C": 0.01,
+      "lgbm_best_iteration": 2,
+      "lgbm_params": {
+        "objective": "binary",
+        "metric": "binary_logloss",
+        "learning_rate": 0.04,
+        "num_leaves": 31,
+        "min_child_samples": 500,
+        "feature_fraction": 0.8,
+        "bagging_fraction": 0.8,
+        "bagging_freq": 1,
+        "lambda_l2": 1.0,
+        "seed": 20261217,
+        "num_threads": 8,
+        "verbosity": -1,
+        "deterministic": true,
+        "force_col_wise": true
+      },
+      "calibration": {
+        "lr": {
+          "chosen": "platt",
+          "valid_logloss": {
+            "platt": 0.6927133633775405,
+            "isotonic": 0.6901346697455847
+          },
+          "note": "isotonic evaluated but rejected a priori for robustness"
+        },
+        "lgbm": {
+          "chosen": "platt",
+          "valid_logloss": {
+            "platt": 0.6911303200296381,
+            "isotonic": 0.6880708915994249
+          },
+          "note": "isotonic evaluated but rejected a priori for robustness"
+        }
+      },
+      "ensemble_weight_lr": 0.1,
+      "market_logistic_C": 0.01,
+      "market_calibration": {
+        "chosen": "platt",
+        "valid_logloss": {
+          "platt": 0.6563361440871293,
+          "isotonic": 0.6673409410110952
+        },
+        "note": "isotonic evaluated but rejected a priori for robustness"
+      }
+    },
+    "feature_importance_lgbm_gain": [
+      {
+        "feature": "zz1000_ret_5",
+        "gain": 1098.5059051513672,
+        "gain_share": 0.14687394661235428
+      },
+      {
+        "feature": "cyb_ret_20",
+        "gain": 946.0519027709961,
+        "gain_share": 0.12649033201233179
+      },
+      {
+        "feature": "sh_rv_20",
+        "gain": 801.5174942016602,
+        "gain_share": 0.10716559383085089
+      },
+      {
+        "feature": "mkt_amount_ratio_5",
+        "gain": 654.1509017944336,
+        "gain_share": 0.08746218311256156
+      },
+      {
+        "feature": "sh_ret_20",
+        "gain": 573.5385971069336,
+        "gain_share": 0.07668404593601243
+      },
+      {
+        "feature": "sh_ret_5",
+        "gain": 533.880989074707,
+        "gain_share": 0.0713816899108108
+      },
+      {
+        "feature": "sh_ret_1",
+        "gain": 458.51009368896484,
+        "gain_share": 0.06130434684592717
+      },
+      {
+        "feature": "zz1000_ret_1",
+        "gain": 401.0082015991211,
+        "gain_share": 0.05361614982367327
+      },
+      {
+        "feature": "sh_ma20_dist",
+        "gain": 335.2249984741211,
+        "gain_share": 0.044820713569336916
+      },
+      {
+        "feature": "cyb_ret_1",
+        "gain": 329.214599609375,
+        "gain_share": 0.044017102958014774
+      },
+      {
+        "feature": "sh_ma60_dist",
+        "gain": 306.36669921875,
+        "gain_share": 0.04096226157169137
+      },
+      {
+        "feature": "cyb_ret_5",
+        "gain": 297.6672058105469,
+        "gain_share": 0.03979910994510554
+      },
+      {
+        "feature": "sh_rsi_14",
+        "gain": 187.00799560546875,
+        "gain_share": 0.025003600102501296
+      },
+      {
+        "feature": "mkt_down_limit_share",
+        "gain": 139.197998046875,
+        "gain_share": 0.01861124208600971
+      },
+      {
+        "feature": "mkt_rv_20",
+        "gain": 130.31100463867188,
+        "gain_share": 0.017423021076673477
+      },
+      {
+        "feature": "mkt_up_limit_share",
+        "gain": 120.24099731445312,
+        "gain_share": 0.01607662711448579
+      },
+      {
+        "feature": "sz_ret_1",
+        "gain": 86.28520202636719,
+        "gain_share": 0.011536622694905397
+      },
+      {
+        "feature": "mkt_breadth_up",
+        "gain": 80.56199645996094,
+        "gain_share": 0.01077141079675356
+      },
+      {
+        "feature": "zz1000_ret_20",
+        "gain": 0.0,
+        "gain_share": 0.0
+      },
+      {
+        "feature": "mkt_median_ret",
+        "gain": 0.0,
+        "gain_share": 0.0
+      }
+    ],
+    "lr_coef_abs_top": [
+      {
+        "feature": "ret_3",
+        "coef": -0.22903425332658547
+      },
+      {
+        "feature": "ma20_dist",
+        "coef": -0.22831825246568946
+      },
+      {
+        "feature": "sh_rv_20",
+        "coef": 0.1774077866486531
+      },
+      {
+        "feature": "ma5_dist",
+        "coef": 0.17722700214327614
+      },
+      {
+        "feature": "ma60_dist",
+        "coef": -0.15973807938203516
+      },
+      {
+        "feature": "cyb_ret_1",
+        "coef": 0.15763453360047308
+      },
+      {
+        "feature": "ma10_dist",
+        "coef": 0.1453350037055549
+      },
+      {
+        "feature": "amount_rank",
+        "coef": -0.14274774076380525
+      },
+      {
+        "feature": "clv",
+        "coef": -0.13396414958779637
+      },
+      {
+        "feature": "dist_low_20",
+        "coef": 0.1328310203381848
+      },
+      {
+        "feature": "mkt_breadth_up",
+        "coef": -0.1253966558155391
+      },
+      {
+        "feature": "amount_log",
+        "coef": 0.12235509699629406
+      },
+      {
+        "feature": "mkt_down_limit_share",
+        "coef": 0.11942620638532614
+      },
+      {
+        "feature": "sh_ret_20",
+        "coef": -0.11099837863933959
+      },
+      {
+        "feature": "mkt_up_limit_share",
+        "coef": -0.10332391239320979
+      },
+      {
+        "feature": "rv_5",
+        "coef": 0.10053822261644456
+      },
+      {
+        "feature": "rsi_14",
+        "coef": 0.09864846282757783
+      },
+      {
+        "feature": "ret_1_rank",
+        "coef": -0.08502405775922432
+      },
+      {
+        "feature": "macd_hist_pct",
+        "coef": 0.08176414442014847
+      },
+      {
+        "feature": "intraday_ret",
+        "coef": 0.07975551715753831
+      }
+    ]
+  },
+  "features": {
+    "count": 63,
+    "core": [
+      "zz1000_ret_5",
+      "cyb_ret_20",
+      "sh_rv_20",
+      "mkt_amount_ratio_5",
+      "sh_ret_20",
+      "sh_ret_5",
+      "sh_ret_1",
+      "zz1000_ret_1",
+      "sh_ma20_dist",
+      "cyb_ret_1",
+      "sh_ma60_dist",
+      "cyb_ret_5",
+      "sh_rsi_14",
+      "mkt_down_limit_share",
+      "mkt_rv_20",
+      "mkt_up_limit_share",
+      "sz_ret_1",
+      "mkt_breadth_up",
+      "zz1000_ret_20",
+      "mkt_median_ret"
+    ],
+    "all": [
+      "ret_1",
+      "ret_3",
+      "ret_5",
+      "ret_10",
+      "ret_20",
+      "ret_60",
+      "gap_open",
+      "intraday_ret",
+      "clv",
+      "amplitude",
+      "range_pos_20",
+      "dist_high_20",
+      "dist_low_20",
+      "vol_ratio_5",
+      "turnover_ratio_5",
+      "amount_log",
+      "turnover",
+      "atr14_pct",
+      "rv_5",
+      "rv_20",
+      "rv_ratio_5_20",
+      "rsi_14",
+      "ma5_dist",
+      "ma10_dist",
+      "ma20_dist",
+      "ma60_dist",
+      "ma5_slope_5",
+      "ma20_slope_10",
+      "macd_dif_pct",
+      "macd_dea_pct",
+      "macd_hist_pct",
+      "boll_pos",
+      "up_limit",
+      "down_limit",
+      "limit_up_streak",
+      "limit_down_streak",
+      "up_streak",
+      "down_streak",
+      "ret_1_rank",
+      "ret_5_rank",
+      "ret_20_rank",
+      "turnover_rank",
+      "amount_rank",
+      "mkt_breadth_up",
+      "mkt_median_ret",
+      "mkt_up_limit_share",
+      "mkt_down_limit_share",
+      "mkt_amount_ratio_5",
+      "mkt_rv_20",
+      "sh_ret_1",
+      "sh_ret_5",
+      "sh_ret_20",
+      "sh_ma20_dist",
+      "sh_ma60_dist",
+      "sh_rv_20",
+      "sh_rsi_14",
+      "sz_ret_1",
+      "cyb_ret_1",
+      "cyb_ret_5",
+      "cyb_ret_20",
+      "zz1000_ret_1",
+      "zz1000_ret_5",
+      "zz1000_ret_20"
+    ],
+    "dropped_sparse": [
+      "ff_main_ratio",
+      "ff_xlarge_ratio",
+      "ff_small_ratio",
+      "ff_main_ratio_3",
+      "ff_main_ratio_5",
+      "ff_main_ratio_rank"
+    ],
+    "fundflow_features_dropped_due_to_short_history": [
+      "ff_main_ratio",
+      "ff_xlarge_ratio",
+      "ff_small_ratio",
+      "ff_main_ratio_3",
+      "ff_main_ratio_5",
+      "ff_main_ratio_rank"
+    ]
+  },
+  "recommended_use": {
+    "for_direct_trading_signal": false,
+    "assessment": "样本外（2026-01至2026-12-15）模型准确率约49%、AUC约0.50，Brier/LogLoss不优于训练期常数上涨率基准；目标股处于训练样本极端尾部。仅建议作为研究性参考概率展示，并同时展示不确定性区间、样本外指标与“盘中暂定/收盘后重算”说明；不要用于自动交易或任何保证性表述。"
+  },
+  "limitations": [
+    "样本池为抓取时点成交额前100的活跃A股（外加目标股），训练期2023-10-09至2025-06-30；截面偏小且存在以当前流动性选样的幸存者偏差，非全市场代表性样本，未达到计划中的300–800只。",
+    "尝试扩至300只以上未在时限内完成：抓取后东方财富快照/日线接口持续连接中断；可用的腾讯日线缺少成交额与换手率字段，替换数据源会改变特征口径，故保留100只的一致版本。",
+    "东方财富历史资金流接口在抓取时仅返回约120个交易日（2026-06-09起），无法覆盖训练期，因此最终模型未使用资金流/主力净流入特征；报告中已说明。",
+    "龙虎榜历史数据工作区仅有近一个月且未补充，模型未使用龙虎榜/游资特征。",
+    "12-17 数据为盘中（抓取时间约12:39，午间休市）不完整日线，成交量、成交额、换手率、振幅等特征偏低/未定型，当前概率为盘中暂定值，须在12-17收盘后重算。",
+    "样本外（2026-01-05至2026-12-15）没有可靠优势：所选模型准确率约49.3%、AUC约0.50、Brier/LogLoss劣于训练期常数上涨率基准；不要将输出概率直接当作交易信号。",
+    "研究迭代中曾查看同一测试期的指标来比较初版校准方式（isotonic）与训练窗口，随后固定了Platt校准与训练窗口；因此测试集并非完全未被查看，最终指标可能仍偏乐观，但“无可靠优势”的结论明确。",
+    "模型输出为统计概率，不构成投资建议，也不保证次日上涨或下跌；样本外准确率通常仅接近50%。",
+    "目标股被排除在所有训练/验证/测试样本之外，仅用其历史数据构造自身特征；目标股处于连续跌停的极端状态，训练样本在该特征尾部极少。",
+    "市场模型（上证指数）基于约1.8年日线（419个训练交易日、126个验证日）训练，市场状态样本有限，换手/资金流特征缺失，样本外AUC低于0.5。",
+    "涨跌停/ST识别基于代码板块与当前证券简称推断历史阈值，历史ST状态变化可能导致少量标记误差；平盘日计入非上涨。"
+  ],
+  "stock_predictions": {
+    "002642": {
+      "code": "002642",
+      "name": "荣联科技",
+      "feature_date": "2026-12-17",
+      "date": "2026-12-18",
+      "up_prob": 0.5252157407179265,
+      "down_prob": 0.47478425928207346,
+      "ci_95": [
+        0.4187946496169411,
+        0.7391600120767886
+      ],
+      "ci_95_method": "envelope of validation-date bootstrap calibration CI, LR/LightGBM spread, and Wilson 95% CIs of historical analog events with n>=50: ret_3_le_-25pct, down_streak_ge_3_and_ret20_ge_30pct. Exact-state sparse analogs are reported separately and are inconclusive.",
+      "ci_95_model_only": [
+        0.47881404178897047,
+        0.5689261258913074
+      ],
+      "ci_95_calibration_bootstrap": [
+        0.47881404178897047,
+        0.5689261258913074
+      ],
+      "model_spread_lr_lgbm": [
+        0.48709181024052844,
+        0.529451732993193
+      ],
+      "p_logistic": 0.48709181024052844,
+      "p_lightgbm": 0.529451732993193,
+      "ensemble_weight_lr": 0.1,
+      "feature_percentiles": {
+        "ret_1": {
+          "value": -0.09999999999999998,
+          "train_percentile": 0.0075245309878489
+        },
+        "ret_3": {
+          "value": -0.27062228654124454,
+          "train_percentile": 0.00027962784076465507
+        },
+        "ret_5": {
+          "value": -0.28051391862955033,
+          "train_percentile": 0.000864304235090752
+        },
+        "ret_20": {
+          "value": 0.5272727272727273,
+          "train_percentile": 0.9773755656108597
+        },
+        "ret_60": {
+          "value": 0.4566473988439306,
+          "train_percentile": 0.8936143169454471
+        },
+        "rsi_14": {
+          "value": 47.19334662360866,
+          "train_percentile": 0.40421475418170727
+        },
+        "limit_down_streak": {
+          "value": 3.0,
+          "train_percentile": 1.0
+        },
+        "down_streak": {
+          "value": 4.0,
+          "train_percentile": 0.9720880573491281
+        },
+        "turnover_ratio_5": {
+          "value": 0.6489285517545309,
+          "train_percentile": 0.13493314352534444
+        },
+        "vol_ratio_5": {
+          "value": 0.6488838069404347,
+          "train_percentile": 0.1342467842798312
+        },
+        "mkt_breadth_up": {
+          "value": 0.61,
+          "train_percentile": 0.63963597539275
+        }
+      },
+      "analogs": {
+        "limit_down_streak_ge_3": {
+          "n": 4,
+          "up_rate": 0.5,
+          "wilson_ci_95": [
+            0.15003898915214947,
+            0.8499610108478506
+          ]
+        },
+        "ret_3_le_-25pct": {
+          "n": 59,
+          "up_rate": 0.6271186440677966,
+          "wilson_ci_95": [
+            0.4995359106706382,
+            0.7391600120767886
+          ]
+        },
+        "ret_5_le_-30pct": {
+          "n": 35,
+          "up_rate": 0.5428571428571428,
+          "wilson_ci_95": [
+            0.3818972506848375,
+            0.6953398071159278
+          ]
+        },
+        "ret_3_le_-25pct_and_ret20_ge_30pct": {
+          "n": 2,
+          "up_rate": 0.0,
+          "wilson_ci_95": [
+            0.0,
+            0.6576197724933469
+          ]
+        },
+        "down_streak_ge_3_and_ret20_ge_30pct": {
+          "n": 344,
+          "up_rate": 0.47093023255813954,
+          "wilson_ci_95": [
+            0.4187946496169411,
+            0.5237078914320554
+          ]
+        }
+      },
+      "ci_meta": {
+        "n_valid": 11797,
+        "valid_dates": 126
+      },
+      "last_price": 10.08,
+      "last_pct_chg": -10.0,
+      "point_basis": "盘中暂定：以 2026-12-17 盘中最新价 10.08 元暂作当日收盘价，当日成交量/成交额/换手率尚不完整；2026-12-18 收盘后应用 --refresh 重算",
+      "summary": "模型对 002642（荣联科技）下一交易日（2026-12-18）收盘价高于 2026-12-17 收盘价的概率估计为 52.5%（95%区间 41.9%–73.9%）；下跌/平盘概率 47.5%（平盘计入非上涨）。模型为 Platt 校准后的 ensemble，样本外对常数基率没有可靠优势（详见 report.md）。当前特征基于 2026-12-17 盘中不完整日线，属于盘中暂定值，收盘后需重算。该状态（连续3个跌停、20日累计仍上涨约53%、3日累计下跌约27%）处于训练样本极端尾部：训练集中3连跌停样本仅4个，区间已并入样本量≥50的历史近似形态频率不确定性，精确同形态样本不足。"
+    }
+  }
+}

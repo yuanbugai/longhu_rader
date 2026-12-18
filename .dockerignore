@@ -1,0 +1,11 @@
+.git
+__pycache__
+*.pyc
+data
+docs/edge-*
+tools
+dist
+release
+build
+*.spec
+packaging

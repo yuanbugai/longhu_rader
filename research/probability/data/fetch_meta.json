@@ -1,0 +1,14 @@
+{
+  "fetched_at": "2026-12-17T12:39:32.087709+08:00",
+  "timezone": "中国标准时间",
+  "universe_size": 100,
+  "beg": "20230601",
+  "n_amount": 420,
+  "n_mcap": 160,
+  "kline_rows": 82340,
+  "kline_failed": [],
+  "index_rows": 3444,
+  "index_failed": [],
+  "fundflow_rows": 11937,
+  "fundflow_failed": []
+}

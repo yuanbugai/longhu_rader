@@ -1,0 +1,14 @@
+services:
+  longhu-radar:
+    build: .
+    container_name: longhu-radar
+    restart: unless-stopped
+    ports:
+      - "8765:8765"
+    environment:
+      # 不设置则首次启动自动生成；也可以在 .env 或本机日志中查看
+      LHB_ACCESS_TOKEN: "${LHB_ACCESS_TOKEN:-}"
+      # 通过 HTTPS 反向代理暴露到公网时改为 1
+      LHB_COOKIE_SECURE: "${LHB_COOKIE_SECURE:-0}"
+    volumes:
+      - ./data:/data

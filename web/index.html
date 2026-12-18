@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#14181f" />
+    <meta
+      name="description"
+      content="龙虎游资成本雷达：逐日记录龙虎榜，估算知名游资席位在热门股上的持仓成本。"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+    <meta name="apple-mobile-web-app-title" content="龙虎雷达" />
+    <meta name="format-detection" content="telephone=no" />
+    <title>龙虎雷达 · 游资成本追踪</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div id="app">
+      <header id="topbar"></header>
+      <main id="main" class="main"></main>
+      <footer id="footer"></footer>
+    </div>
+    <div id="drawer-root"></div>
+    <div id="modal-root"></div>
+    <div id="auth-root"></div>
+    <div id="intraday-alert-root" aria-live="polite"></div>
+    <div id="toast-root" aria-live="polite"></div>
+    <noscript>
+      <div class="noscript">此工具需要启用 JavaScript 才能使用。</div>
+    </noscript>
+    <script src="/vendor/qrcode.min.js" defer></script>
+    <script src="/app.js" defer></script>
+  </body>
+</html>

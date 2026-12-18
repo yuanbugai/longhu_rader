@@ -1,0 +1,41 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+
+# 构建与发布产物（成品放 GitHub Releases）
+build/
+release/
+*.spec
+
+# 运行时 / 私密数据 —— 不要提交
+data/access_token.txt
+data/holdings.json
+data/live_probability.json
+data/*.log
+data/*.sqlite-shm
+data/*.sqlite-wal
+*.sqlite-shm
+*.sqlite-wal
+*.sqlite
+
+# 研究数据缓存（体积大，可重新生成）
+research/probability/live_state/
+research/probability/data/*.csv.gz
+research/probability/data/live_extra_*.csv
+research/probability/data/live_extra_*.csv.gz
+research/probability/data/live_coverage_meta.json
+
+# 临时 / 测试残留
+docs/*review*.png
+build_prob_test.json
+build_prob_live_test.json
+*.tmp
+*.bak
+
+# 系统文件
+.DS_Store
+Thumbs.db
+desktop.ini
