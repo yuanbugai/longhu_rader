@@ -5,7 +5,7 @@
 - 最近验证：2026-12-19
 - 版本：`1.1.0`
 - 基线：主程序单元测试 70 项；前端 `node --check web\app.js` 通过。
-- 当前阶段：仓库上下文、`$cross-computer-dev` Skill 与实时 Git 交接协议已落地，确保新克隆和跨设备拉取后可自动接续。
+- 当前阶段：公共 GitHub Template `yuanbugai/painless-cross-agent-dev` 已发布并启用；本项目 `$cross-computer-dev` Skill 已默认使用该模板，后续项目可直接复用整套跨设备协作协议。
 
 ## 已完成能力
 
@@ -16,6 +16,7 @@
 - LAN 配对、后台同步、实时概率 worker、Windows 便携包。
 - 重复启动时复用同版本服务。
 - 通用跨电脑开发 Skill 已放入仓库并安装到本机 Codex。
+- 公共基项目包含各 Agent 薄入口、分层上下文、实时交接、自动 checkpoint、上下文审计、首次自举、CI、可选 CD、Dependabot 和每周模板同步。
 - 当前任务通过 `HANDOFF.md` 和 Git checkpoint 跨电脑传递。
 
 ## 已知问题与限制

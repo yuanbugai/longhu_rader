@@ -8,7 +8,7 @@
 
 > 用 AI 编程助手继续开发本项目时，请先读根目录的 [AGENTS.md](AGENTS.md)。它是精简入口，详细架构、功能定位、验证步骤和当前状态位于 [docs/ai](docs/ai/)。
 
-> 跨电脑接续以 Git 分支和 [实时交接](docs/ai/HANDOFF.md) 为准：另一台设备拉取后，Agent 会自动恢复当前任务、决策、验证和下一步，不需要重新解释项目。`$cross-computer-dev` Skill 是可选的通用工具，用于在其他项目复用这套协作方式。
+> 跨电脑接续以 Git 分支和 [实时交接](docs/ai/HANDOFF.md) 为准：另一台设备拉取后，Agent 会自动恢复当前任务、决策、验证和下一步，不需要重新解释项目。`$cross-computer-dev` Skill 用于在其他项目复用这套协作方式；新项目优先从公共 GitHub Template [`yuanbugai/painless-cross-agent-dev`](https://github.com/yuanbugai/painless-cross-agent-dev) 创建。
 
 ## 界面预览
 

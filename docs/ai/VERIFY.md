@@ -48,6 +48,8 @@ python scripts\handoff.py checkpoint --message "handoff: 简要说明" --push
 
 ## 通用 Skill
 
+新项目优先在 GitHub 使用模板 [`yuanbugai/painless-cross-agent-dev`](https://github.com/yuanbugai/painless-cross-agent-dev)，或在 clone 后运行其 `scripts/bootstrap_project.py`。已有项目再用本 Skill 迁移，避免重复搭建协议。
+
 新电脑首次 clone 后安装通用 Skill：
 
 ```powershell

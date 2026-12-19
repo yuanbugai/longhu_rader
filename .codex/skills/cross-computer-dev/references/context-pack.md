@@ -2,6 +2,16 @@
 
 Use this reference when bootstrapping, migrating, or repairing a repository's AI collaboration context.
 
+## Preferred Base Template
+
+For a new repository, prefer the public template:
+
+```text
+https://github.com/yuanbugai/painless-cross-agent-dev
+```
+
+The template includes the context pack, live handoff, automatic checkpoint helper, context audit, common agent entrypoints, verification workflow, optional deployment workflow, and first-run project bootstrap. Use this guide directly only for existing repositories or projects that need a different structure.
+
 ## Recommended Layout
 
 ```text

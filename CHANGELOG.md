@@ -11,6 +11,8 @@
 - 将早期会话记录和历史对话移入 `docs/archive/`，避免默认加载。
 - 新增通用 `$cross-computer-dev` Skill、跨电脑安装脚本和上下文审计脚本。
 - 新增实时 `HANDOFF.md` 和 Git checkpoint 协议，其他设备拉取后可由任意 Agent 自动接续当前任务。
+- 发布公共 GitHub Template `yuanbugai/painless-cross-agent-dev`，内置跨 Agent 入口、上下文分层、首次项目自举、统一验证、可选持续部署、Dependabot 和每周模板同步。
+- `$cross-computer-dev` Skill 默认推荐使用该基项目；新项目无需在目标设备预装 Skill，派生项目会自动同步通用托管文件。
 
 ### 测试
 

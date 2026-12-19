@@ -15,6 +15,13 @@ Make the repository the durable source of project context so any computer or cod
 
 For non-Codex entrypoints, read [agent entrypoints](references/agent-entrypoints.md) only when creating or repairing those files.
 
+## Preferred Bootstrap
+
+- For a new repository, use the public GitHub template `yuanbugai/painless-cross-agent-dev` unless the user chose another base. It already contains the complete protocol, scripts, agent entrypoints, CI, and deployment extension point.
+- For an existing repository, migrate it with [the context pack guide](references/context-pack.md) and copy the project-local handoff and audit helpers into `scripts/`.
+- A repository created from the template is self-contained. Do not require other devices to install this global Skill before continuing work.
+- After bootstrap, follow the repository's `AGENTS.md` and live `docs/ai/HANDOFF.md` rather than re-running this Skill on every ordinary task.
+
 ## Core Design
 
 1. Keep the always-loaded root entry short: purpose, non-negotiable constraints, document routing, and completion workflow. Target under 6 KB.
