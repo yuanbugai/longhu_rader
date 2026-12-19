@@ -76,13 +76,36 @@ python scripts\install_agent_notifier.py
 
 安装器会把通知脚本复制到 `$CODEX_HOME\notifications\notify-turn-complete.ps1`，并幂等写入 `$CODEX_HOME\config.toml` 顶层 `notify`。若 `python` 别名不可用，使用机器上的实际 Python 3.10+ 解释器。
 
-安装后需要新开 Codex 会话才能加载，因为运行中的会话不会热更新 `notify`。可先手动验证系统通知：
+安装后需要让 Codex 宿主重新读取配置：VS Code 中执行 `Developer: Reload Window`，CLI 则新开一个 `codex` 进程。正在运行的扩展宿主或 CLI 会话不会热更新 `notify`。可先手动验证系统通知：
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .codex\notifications\notify-turn-complete.ps1 -Test
 ```
 
+新版 Codex 会把 `agent-turn-complete` 与 JSON 作为多个参数传给 `notify`，通知脚本同时兼容事件名加 JSON、单独 JSON 和仅事件名三种形式。
+
+如果完成事件包含有效 `thread-id`，Toast 主体和“打开任务会话”按钮都会使用 `vscode://openai.chatgpt/local/<thread-id>`。点击通知应复用现有 VS Code 窗口并导航到原任务，而不是启动空白窗口。可先直接验证扩展深链接：
+
+```powershell
+Start-Process "vscode://openai.chatgpt/local/<thread-id>"
+```
+
+再使用实际任务 ID 触发一条通知并点击：
+
+```powershell
+$payload = '{"type":"agent-turn-complete","thread-id":"<thread-id>","cwd":"E:\\longhu_rader","last-assistant-message":"点击通知打开原任务。"}'
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .codex\notifications\notify-turn-complete.ps1 -PayloadJson $payload
+```
+
+缺失或格式无效的 `thread-id` 会被忽略，通知仍会发送但不会附带会话跳转。
+
 Windows 专注助手、勿扰模式或关闭系统通知会拦截弹窗。通知失败不会影响任务结果，错误记录到 `%TEMP%\codex-task-notifier.log`。
+
+## Codex 多面板并行
+
+需要同时查看多个任务时，不要反复切换侧边栏会话。执行命令面板中的 `Codex: New Codex Agent`（命令 ID：`chatgpt.newCodexPanel`），每次都会在编辑器区域创建一个独立 Codex Chat 面板。
+
+用 `Ctrl+\` 拆分编辑器组，再把不同的 Codex 面板拖到并排的组中，即可同时查看多个任务的实时进度。需要更多面板时继续拆分，或在目标编辑器组中再次执行 `Codex: New Codex Agent`。
 
 ## 基础检查
 

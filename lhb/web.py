@@ -24,11 +24,13 @@ from . import (
     config,
     duizi,
     fundflow,
+    holdings_alerts,
     holdings_ocr,
     intraday,
     intraday_market,
     portfolio,
     quotes,
+    stock_intelligence,
     technical,
     trade_signals,
 )
@@ -543,6 +545,18 @@ def make_handler(ctx: AppContext) -> type[BaseHTTPRequestHandler]:
                     payload["window_end"] = scope["window_end"]
                     self._json(payload)
                     return
+                if path == "/api/holdings/intraday-alerts":
+                    try:
+                        payload = holdings_alerts.build_holding_alerts()
+                    except portfolio.PortfolioError as exc:
+                        self._error(500, str(exc))
+                        return
+                    self._json(payload)
+                    return
+                if path == "/api/holdings/intelligence":
+                    payload = stock_intelligence.build_holdings_intelligence()
+                    self._json(payload)
+                    return
                 if path == "/api/holdings":
                     try:
                         payload = portfolio.analyze_holdings()
@@ -570,6 +584,18 @@ def make_handler(ctx: AppContext) -> type[BaseHTTPRequestHandler]:
                 probability_match = re.fullmatch(r"/api/stocks/(\d{6})/probability", path)
                 if probability_match:
                     self._json(_live_probability_payload(probability_match.group(1)))
+                    return
+                intelligence_match = re.fullmatch(
+                    r"/api/stocks/(\d{6})/intelligence", path
+                )
+                if intelligence_match:
+                    try:
+                        payload = stock_intelligence.build_stock_intelligence(
+                            intelligence_match.group(1)
+                        )
+                    except stock_intelligence.IntelligenceError as exc:
+                        raise ApiError(str(exc), status=400) from exc
+                    self._json(payload)
                     return
                 match = re.fullmatch(r"/api/stocks/([^/]+)", path)
                 if match:

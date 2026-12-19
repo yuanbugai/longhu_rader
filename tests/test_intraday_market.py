@@ -81,8 +81,10 @@ class IntradayMarketTests(unittest.TestCase):
         first = payload["items"][0]
         self.assertEqual(first["latest_time"], "10:05")
         self.assertEqual(first["latest_label"], "封涨停板")
+        self.assertEqual(first["latest_type_code"], "4")
         self.assertEqual(first["event_count"], 2)
         self.assertEqual(len(first["tags"]), 2)
+        self.assertEqual({tag["type_code"] for tag in first["tags"]}, {"8201", "4"})
 
     def test_empty_scope_does_not_use_feed(self):
         payload = intraday_market.build_anomalies(set())

@@ -15,6 +15,8 @@
 | K 线悬停与席位浮窗 | `/api/stocks/{code}/extra` 的 `lhb_daily` | `handleKlineHover`、`renderKlineTipHtml`、`handleKlineLhbClick`、`showKlineSeatPop`、`hideKlineSeatPop` | 浏览器冒烟 |
 | 分时图与个股异动 | `intraday.py`：`fetch_intraday` | `renderIntradaySection`、`fetchStockExtra` | `test_intraday.py` |
 | 全市场盘口异动与通知 | `intraday_market.py`：`build_anomalies` | `renderIntradayMarketPanelHtml`、`fetchIntradayMarket`、`processIntradayAlerts`、`showSystemNotification` | `test_intraday_market.py` |
+| 持仓重点异动通知 | `holdings_alerts.py`：`build_holding_alerts`；`/api/holdings/intraday-alerts` | `renderHoldingAlertsPanel`、`processHoldingAlerts`、`showHoldingAlert` | `test_holdings_alerts.py` |
+| 概念与官方公告（持仓/详情） | `stock_intelligence.py`：`build_holdings_intelligence`、`build_stock_intelligence`；`/api/holdings/intelligence`、`/api/stocks/{code}/intelligence` | `renderHoldingIntelligenceRow`、`renderStockDetailIntelligenceSlot`、`startStockDetailIntelligence`、`openStockIntelligence`、`renderStockIntelligenceModal` | `test_stock_intelligence.py` |
 | 盘中买卖提示 | `trade_signals.py`：`build_signals`、`evaluate_position` | `renderTradeSignalPanelHtml`、`fetchTradeSignals` | `test_trade_signals.py` |
 | 我的持仓 CRUD 与分析 | `portfolio.py`：`analyze_holdings`、`upsert_holding`、`upsert_many`、`delete_holding` | `renderHoldingsView`、`renderHoldingEditor`、`submitHoldingForm` | `test_portfolio.py` |
 | 持仓截图 OCR 与批量导入 | `holdings_ocr.py`：`recognize_image`、`parse_ocr_payload`、`_parse_name_layout`、`_resolve_candidate_names` | `openHoldingImport`、`startHoldingImport`、`syncHoldingImport`、`renderHoldingImportModal` | `test_holdings_ocr.py` |
@@ -22,7 +24,7 @@
 | 实时涨跌概率 | `research/probability/live_worker.py`；`web.py`：`_live_probability_payload` | `startLiveProbabilityPolling`、`fetchLiveProbability`、`renderLiveProbability` | `test_live_probability.py` |
 | LAN 配对与鉴权 | `lan.py`；`web.py`：`make_handler`、`AppContext` | 配对页与 `api()` 的 token 处理 | `test_lan_auth.py` |
 | 服务启动与端口复用 | `app.py`：`main`、`_existing_service_url`、`_bind_host` | 无 | `test_app_startup.py` |
-| Agent 任务完成通知 | `.codex/notifications/notify-turn-complete.ps1`；`scripts/install_agent_notifier.py`：`install`、`update_config_text` | Windows Toast / NotifyIcon | `test_agent_notifier.py` |
+| Agent 任务完成通知 | `.codex/notifications/notify-turn-complete.ps1`：`Get-ThreadLaunchUri`、`Show-WindowsToast`；`scripts/install_agent_notifier.py`：`install`、`update_config_text` | Windows Toast / NotifyIcon；点击复用 VS Code 并打开原任务会话 | `test_agent_notifier.py` |
 | Windows 便携包 | `packaging/build_windows.py` | 打包后的 `web/app.js` | 必须运行包内 exe 冒烟 |
 | 跨平台源码包 | `packaging/build_cross_platform.py` | 无 | 检查包内容与启动 |
 

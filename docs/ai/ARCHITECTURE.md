@@ -42,6 +42,8 @@ quotes / technical / fundflow / intraday / trade_signals
 | `lhb/fundflow.py` | 日级与分时资金流；`fetch_fund_flow`、`fetch_intraday_fund_flow` |
 | `lhb/intraday.py` | 个股分时与价格异动；`fetch_intraday` |
 | `lhb/intraday_market.py` | 热门股范围的盘口异动；`build_anomalies` |
+| `lhb/holdings_alerts.py` | 持仓范围的盘口异动与优先级；`build_holding_alerts` |
+| `lhb/stock_intelligence.py` | 持仓概念、F10 主营业务/竞争力和巨潮公告；`build_holdings_intelligence`、`build_stock_intelligence` |
 | `lhb/trade_signals.py` | 规则化盘中买卖提示；`build_signals`、`evaluate_position` |
 | `lhb/portfolio.py` | 本机持仓读写与分析；`analyze_holdings`、`upsert_many` |
 | `lhb/holdings_ocr.py` | Windows OCR、持仓布局解析、名称反查代码；`recognize_image`、`parse_ocr_payload` |
@@ -93,6 +95,9 @@ GET：
 | `/api/records`、`/api/status` | 记录、同步日志与后台同步状态 |
 | `/api/intraday-anomalies`、`/api/trade-signals` | 盘口异动、买卖提示 |
 | `/api/holdings` | 持仓分析 |
+| `/api/holdings/intraday-alerts` | 当前持仓的盘中重点异动与优先级 |
+| `/api/holdings/intelligence` | 当前持仓的概念分类与最新官方公告 |
+| `/api/stocks/{code}/intelligence` | 单只股票的概念、F10 业务说明与官方公告 |
 | `/api/export/positions.csv` | 导出成本估算 CSV |
 
 POST：
@@ -117,9 +122,12 @@ LAN 模式通过 `X-Access-Token`、`lhb_token` Cookie 或 `?token=` 鉴权；`L
 - 事件委托：`handleClick`、`handleInput`、`handleChange`；初始化在 `attachEventHandlers`。
 - 转义：动态文本用 `esc()`，属性值用 `attr()`；图标使用 `icon()`。
 - 个股详情结构：成本卡片与始终展开的席位明细 → `#stock-kline-slot` 日K → 技术指标 → 分时/概率/资金流 → 龙虎榜与全部席位。
+- 概念与公告状态：持仓页使用 `holdingIntelligence*` 批量轮询；股票详情页使用 `stockDetailIntelligence*` 单股轮询，只更新 `#stock-detail-intel-slot`，不重绘抽屉。完整弹窗共用 `holdingIntelligenceDetail` 与 `renderStockIntelligenceModal`。
 - K 线链路：`stockExtraPayload` → `buildKlineChartHtml` → `renderKlineSlots`；悬停用 `handleKlineHover`，点击龙虎榜用 `handleKlineLhbClick` 与 `showKlineSeatPop`。
 - 顶部快速搜索：`renderStockSearchPop`、`syncStockSearchInputs`、`hideStockSearchPop`、`firstQuickSearchCode`。
 - 轮询：盘口异动 30 秒、买卖提示 60 秒、个股行情 8 秒、扩展包 30 秒、概率 15 秒、持仓 30 秒；离开视图时停止。
+- 持仓重点异动只在持仓页轮询，使用独立基线、独立系统通知标签和独立弹窗容器，不与首页全市场异动共享状态。
+- 持仓概念和公告按股票异步加载，不阻塞行情与盈亏；列表只展示最多 3 个优先概念，点击后打开详情弹窗。概念/公告缓存 5 分钟，F10 与巨潮 `orgId` 缓存 6 小时；公告外链只允许巨潮官方 PDF。
 
 ## 本地缓存与运行文件
 

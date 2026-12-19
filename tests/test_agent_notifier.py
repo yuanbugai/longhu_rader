@@ -68,8 +68,8 @@ class AgentNotifierConfigTests(unittest.TestCase):
     "Windows PowerShell is required for notifier integration tests",
 )
 class AgentNotifierPowerShellTests(unittest.TestCase):
-    def run_notifier(self, payload: dict[str, object]) -> dict[str, object]:
-        result = subprocess.run(
+    def run_notifier_process(self, *arguments: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
             [
                 "powershell.exe",
                 "-NoProfile",
@@ -79,8 +79,7 @@ class AgentNotifierPowerShellTests(unittest.TestCase):
                 "-File",
                 str(NOTIFIER_PATH),
                 "-DryRun",
-                "-PayloadJson",
-                json.dumps(payload, ensure_ascii=False),
+                *arguments,
             ],
             cwd=ROOT,
             capture_output=True,
@@ -89,6 +88,17 @@ class AgentNotifierPowerShellTests(unittest.TestCase):
             timeout=20,
             check=False,
         )
+
+    def run_notifier(self, payload: dict[str, object]) -> dict[str, object]:
+        result = self.run_notifier_process(
+            "-PayloadJson",
+            json.dumps(payload, ensure_ascii=False),
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout)
+
+    def run_notifier_args(self, *arguments: str) -> dict[str, object]:
+        result = self.run_notifier_process(*arguments)
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
 
@@ -107,6 +117,34 @@ class AgentNotifierPowerShellTests(unittest.TestCase):
             "已完成后台通知，并验证脚本可以正常执行。",
         )
         self.assertTrue(notification["appId"])
+        self.assertIsNone(notification["launchUri"])
+
+    def test_dry_run_builds_conversation_launch_uri(self):
+        payload = {
+            "type": "agent-turn-complete",
+            "thread-id": "B5F6C1C2-1111-2222-3333-444455556666",
+            "cwd": r"E:\longhu_rader",
+            "last-assistant-message": "任务完成。",
+        }
+
+        notification = self.run_notifier(payload)
+
+        self.assertEqual(
+            notification["launchUri"],
+            "vscode://openai.chatgpt/local/b5f6c1c2-1111-2222-3333-444455556666",
+        )
+
+    def test_dry_run_ignores_invalid_thread_id(self):
+        payload = {
+            "type": "agent-turn-complete",
+            "thread-id": "../../outside",
+            "cwd": r"E:\longhu_rader",
+            "last-assistant-message": "任务完成。",
+        }
+
+        notification = self.run_notifier(payload)
+
+        self.assertIsNone(notification["launchUri"])
 
     def test_dry_run_uses_generic_body_when_summary_is_missing(self):
         payload = {
@@ -118,6 +156,50 @@ class AgentNotifierPowerShellTests(unittest.TestCase):
         notification = self.run_notifier(payload)
 
         self.assertEqual(notification["body"], "本轮任务已处理完成。")
+
+    def test_dry_run_accepts_event_name_followed_by_json(self):
+        payload = {
+            "type": "agent-turn-complete",
+            "cwd": r"E:\longhu_rader",
+            "last-assistant-message": "新版通知参数格式验证通过。",
+        }
+
+        notification = self.run_notifier_args(
+            "agent-turn-complete",
+            json.dumps(payload, ensure_ascii=False),
+        )
+
+        self.assertEqual(notification["title"], "Codex 任务完成 - longhu_rader")
+        self.assertEqual(notification["body"], "新版通知参数格式验证通过。")
+
+    def test_dry_run_accepts_json_as_positional_argument(self):
+        payload = {
+            "type": "agent-turn-complete",
+            "cwd": r"E:\longhu_rader",
+            "last-assistant-message": "位置参数 JSON 验证通过。",
+        }
+
+        notification = self.run_notifier_args(
+            json.dumps(payload, ensure_ascii=False),
+        )
+
+        self.assertEqual(notification["body"], "位置参数 JSON 验证通过。")
+
+    def test_dry_run_accepts_event_name_without_json(self):
+        notification = self.run_notifier_args("agent-turn-complete")
+
+        self.assertEqual(notification["body"], "本轮任务已处理完成。")
+
+    def test_dry_run_ignores_other_notification_events(self):
+        payload = {"type": "approval-requested"}
+
+        result = self.run_notifier_process(
+            "approval-requested",
+            json.dumps(payload, ensure_ascii=False),
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "")
 
 
 if __name__ == "__main__":

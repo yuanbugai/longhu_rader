@@ -232,7 +232,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.dry_run:
         print("No files were changed.")
     else:
-        print("Start a new Codex session to load the notify command.")
+        print("Reload the VS Code window (or start a new Codex CLI process) to load the notify command.")
     return 0
 
 

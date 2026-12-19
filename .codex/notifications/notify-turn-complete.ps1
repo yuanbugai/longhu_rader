@@ -1,10 +1,12 @@
 [CmdletBinding()]
 param(
-    [Parameter(Position = 0)]
     [string]$PayloadJson = "",
 
     [switch]$Test,
-    [switch]$DryRun
+    [switch]$DryRun,
+
+    [Parameter(Position = 0, ValueFromRemainingArguments = $true)]
+    [string[]]$NotifyArguments = @()
 )
 
 $ErrorActionPreference = "Stop"
@@ -75,6 +77,30 @@ function Get-ProjectName {
     }
 }
 
+function Get-ThreadLaunchUri {
+    param([AllowNull()][object]$Value)
+
+    if ($null -eq $Value) {
+        return $null
+    }
+
+    $candidate = ([string]$Value).Trim()
+    if (
+        $candidate -notmatch
+        '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+    ) {
+        return $null
+    }
+
+    [Guid]$threadId = [Guid]::Empty
+    if (-not [Guid]::TryParse($candidate, [ref]$threadId)) {
+        return $null
+    }
+
+    $canonicalId = $threadId.ToString("D").ToLowerInvariant()
+    return "vscode://openai.chatgpt/local/$canonicalId"
+}
+
 function Get-ToastAppId {
     $shortcutRoots = @(
         [Environment]::GetFolderPath("ApplicationData"),
@@ -101,15 +127,31 @@ function Get-ToastAppId {
 function Show-WindowsToast {
     param(
         [Parameter(Mandatory = $true)][string]$Title,
-        [Parameter(Mandatory = $true)][string]$Body
+        [Parameter(Mandatory = $true)][string]$Body,
+        [AllowNull()][string]$LaunchUri = $null,
+        [Parameter(Mandatory = $true)][string]$ActionLabel
     )
 
     [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] > $null
     [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] > $null
 
-    $xml = [Windows.UI.Notifications.ToastNotificationManager]::GetTemplateContent(
-        [Windows.UI.Notifications.ToastTemplateType]::ToastText02
-    )
+    if ([string]::IsNullOrWhiteSpace($LaunchUri)) {
+        $xml = [Windows.UI.Notifications.ToastNotificationManager]::GetTemplateContent(
+            [Windows.UI.Notifications.ToastTemplateType]::ToastText02
+        )
+    } else {
+        $xml = [Windows.Data.Xml.Dom.XmlDocument]::new()
+        $xml.LoadXml(
+            '<toast><visual><binding template="ToastGeneric"><text></text><text></text></binding></visual><actions><action content="" activationType="protocol" arguments=""/></actions></toast>'
+        ) > $null
+        $xml.DocumentElement.SetAttribute("activationType", "protocol")
+        $xml.DocumentElement.SetAttribute("launch", $LaunchUri)
+
+        $actionNode = $xml.GetElementsByTagName("action").Item(0)
+        $actionNode.SetAttribute("content", $ActionLabel)
+        $actionNode.SetAttribute("arguments", $LaunchUri)
+    }
+
     $textNodes = $xml.GetElementsByTagName("text")
     $textNodes.Item(0).AppendChild($xml.CreateTextNode($Title)) > $null
     $textNodes.Item(1).AppendChild($xml.CreateTextNode($Body)) > $null
@@ -158,8 +200,147 @@ function Write-NotifierError {
     }
 }
 
+function Resolve-NotificationPayload {
+    param(
+        [AllowNull()][string[]]$Arguments,
+        [AllowNull()][string]$ExplicitPayload
+    )
+
+    $eventType = ""
+    $parsedPayload = $null
+    $invalidJson = $false
+    $PayloadCandidates = @()
+
+    function Add-PayloadCandidate {
+        param([string]$Value)
+
+        if (-not ($Value -match '[^\s]')) {
+            return
+        }
+
+        $text = $Value.Trim()
+        $startedWithBrace = $text.StartsWith("{")
+        if (-not $startedWithBrace) {
+            $text = "{$text}"
+        }
+
+        $propertyCount = [regex]::Matches($text, '"([^"]+)"' + "`:").Count
+        if ($propertyCount -lt 2) {
+            return
+        }
+
+        $escapedCandidates = @($text)
+        $selectedEscaping = $null
+        foreach ($escapingMode in @("Json", "None")) {
+            $escapingModeForMatcher = $escapingMode
+            $escaped = [regex]::Replace(
+                $text,
+                '\\(?![\\"/bfnrtu]|u[0-9a-fA-F]{4})',
+                {
+                    param($match)
+                    if ($escapingModeForMatcher -eq "Json") {
+                        return "\\"
+                    }
+                    return ""
+                }
+            )
+            if ($escaped -ne $text) {
+                $escapedCandidates += $escaped
+            }
+        }
+
+        foreach ($escaped in $escapedCandidates) {
+            try {
+                $candidatePayload = $escaped | ConvertFrom-Json -ErrorAction Stop
+            } catch {
+                continue
+            }
+
+            if ($null -eq $candidatePayload -or $candidatePayload -is [array]) {
+                continue
+            }
+
+            $sourceEscaping = if ($escaped -eq $text) { "Original" } else { $escapingMode }
+            if ($null -eq $selectedEscaping) {
+                $selectedEscaping = $sourceEscaping
+            }
+            $script:PayloadCandidates += [pscustomobject]@{
+                Payload = $candidatePayload
+                Escaping = $sourceEscaping
+                Source = $Value
+            }
+        }
+    }
+
+    if (-not [string]::IsNullOrWhiteSpace($ExplicitPayload)) {
+        try {
+            Add-PayloadCandidate $ExplicitPayload
+        } catch {
+            Write-NotifierError ("Explicit payload parse failed: " + $_.Exception.Message)
+        }
+    }
+
+    foreach ($argument in @($Arguments)) {
+        if ($null -eq $argument) {
+            continue
+        }
+        $argumentText = [string]$argument
+        if ($argumentText.Trim() -eq "agent-turn-complete") {
+            $eventType = $argumentText.Trim()
+            continue
+        }
+        try {
+            Add-PayloadCandidate $argumentText
+        } catch {
+            Write-NotifierError ("Argument payload parse failed: " + $_.Exception.Message)
+        }
+    }
+
+    $candidateList = @($script:PayloadCandidates)
+    if ($candidateList.Count -eq 0) {
+        $invalidJson = $true
+    } else {
+        $parsedCandidate = $candidateList[$candidateList.Count - 1]
+        $parsedPayload = $parsedCandidate.Payload
+    }
+
+    if ($null -ne $parsedPayload) {
+        $payloadEvent = Get-ObjectProperty $parsedPayload "type"
+        if (
+            -not [string]::IsNullOrWhiteSpace([string]$eventType) -and
+            $eventType -ne "agent-turn-complete"
+        ) {
+            Write-Output "__IGNORE_NOTIFICATION__"
+            return $null
+        }
+        if (
+            -not [string]::IsNullOrWhiteSpace([string]$payloadEvent) -and
+            $payloadEvent -ne "agent-turn-complete"
+        ) {
+            Write-Output "__IGNORE_NOTIFICATION__"
+            return $null
+        }
+        return $parsedPayload
+    }
+
+    if ($eventType -eq "agent-turn-complete") {
+        if ($invalidJson) {
+            Write-NotifierError "Invalid notify payload JSON; using the event name only."
+        }
+        return [pscustomobject]@{ type = $eventType }
+    }
+
+    if ($invalidJson) {
+        Write-NotifierError "Invalid payload JSON."
+        exit 1
+    }
+
+    return $null
+}
+
 $defaultTitle = Decode-Utf8Base64 "Q29kZXgg5Lu75Yqh5a6M5oiQ"
 $defaultBody = Decode-Utf8Base64 "5pys6L2u5Lu75Yqh5bey5aSE55CG5a6M5oiQ44CC"
+$openActionLabel = Decode-Utf8Base64 "5omT5byA5Lu75Yqh5Lya6K+d"
 
 if ($Test) {
     $payload = [pscustomobject]@{
@@ -167,14 +348,17 @@ if ($Test) {
         cwd = (Get-Location).Path
         "last-assistant-message" = $defaultBody
     }
-} elseif ([string]::IsNullOrWhiteSpace($PayloadJson)) {
-    exit 0
 } else {
-    try {
-        $payload = $PayloadJson | ConvertFrom-Json
-    } catch {
-        Write-NotifierError ("Invalid payload JSON: " + $_.Exception.Message)
-        exit 1
+    $resolvedPayload = Resolve-NotificationPayload `
+        -Arguments $NotifyArguments `
+        -ExplicitPayload $PayloadJson
+    if ($resolvedPayload -is [array]) {
+        $payload = $resolvedPayload[0]
+    } else {
+        $payload = $resolvedPayload
+    }
+    if ($null -eq $payload) {
+        exit 0
     }
 }
 
@@ -194,18 +378,26 @@ if (-not [string]::IsNullOrWhiteSpace($project)) {
     $title = "$defaultTitle - $project"
 }
 
+$threadId = Get-ObjectProperty $payload "thread-id"
+$launchUri = Get-ThreadLaunchUri $threadId
+
 $appId = Get-ToastAppId
 if ($DryRun) {
     [pscustomobject]@{
         title = $title
         body = $summary
         appId = $appId
+        launchUri = $launchUri
     } | ConvertTo-Json -Compress
     exit 0
 }
 
 try {
-    Show-WindowsToast -Title $title -Body $summary
+    Show-WindowsToast `
+        -Title $title `
+        -Body $summary `
+        -LaunchUri $launchUri `
+        -ActionLabel $openActionLabel
 } catch {
     $toastError = $_.Exception.Message
     try {

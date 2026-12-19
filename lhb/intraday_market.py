@@ -54,6 +54,10 @@ _cache_lock = threading.Lock()
 _fetch_lock = threading.Lock()
 
 
+def event_type_labels() -> list[str]:
+    return [item["label"] for item in _EVENT_TYPES.values()]
+
+
 def _parse_time(value: Any) -> tuple[str, int]:
     raw = str(value or "").strip()
     if raw.isdigit():
@@ -157,7 +161,7 @@ def _empty_payload(universe: int = 0) -> dict[str, Any]:
         "total": 0,
         "universe": universe,
         "event_count": 0,
-        "event_types": [item["label"] for item in _EVENT_TYPES.values()],
+        "event_types": event_type_labels(),
         "generated_at": config.now_cn().isoformat(timespec="seconds"),
         "latest_event_time": "",
         "source": "东方财富盘口异动",
@@ -204,6 +208,7 @@ def build_anomalies(
             rec = by_type.setdefault(
                 type_code,
                 {
+                    "type_code": type_code,
                     "label": event["label"],
                     "tone": event["tone"],
                     "time": event["time"],
@@ -228,9 +233,11 @@ def build_anomalies(
                 "latest_time": latest["time"],
                 "latest_label": latest["label"],
                 "latest_tone": latest["tone"],
+                "latest_type_code": latest["type_code"],
                 "event_count": len(events),
                 "tags": [
                     {
+                        "type_code": rec["type_code"],
                         "label": rec["label"],
                         "tone": rec["tone"],
                         "time": rec["time"],
@@ -259,7 +266,7 @@ def build_anomalies(
         "total": total,
         "universe": len(code_set),
         "event_count": len(seen),
-        "event_types": [item["label"] for item in _EVENT_TYPES.values()],
+        "event_types": event_type_labels(),
         "generated_at": payload.get("generated_at") or config.now_cn().isoformat(timespec="seconds"),
         "latest_event_time": latest_event_time,
         "source": "东方财富盘口异动",
