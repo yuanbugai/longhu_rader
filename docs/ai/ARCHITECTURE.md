@@ -1,0 +1,140 @@
+# 项目架构
+
+> 稳定的系统结构和跨模块事实。任务定位先看 [功能索引](FEATURE_INDEX.md)，这里只读相关章节。
+
+## 总览
+
+- 运行形态：本机或局域网运行的 Python HTTP 服务、原生 JS 单页应用、SQLite 数据库。
+- 主入口：`app.py` → `lhb.app.main()`。
+- 前端：`web/index.html` 加载 `web/app.js`，样式位于 `web/styles.css`。
+- 主程序不依赖第三方 Python 包；研究模型 worker 独立运行。
+- 版本以 `lhb/__init__.py` 为准，当前为 `1.1.0`。
+
+```text
+东方财富龙虎榜/席位
+        ↓
+lhb.eastmoney → lhb.sync → SQLite
+                              ↓
+                 成本模型与统计（lhb.analytics）
+                              ↓
+                         lhb.web API
+                              ↓
+                    web/app.js 单页前端
+
+腾讯/东财行情、日K、分时、资金流
+        ↓
+quotes / technical / fundflow / intraday / trade_signals
+```
+
+## 后端模块
+
+| 文件 | 职责与关键符号 |
+| --- | --- |
+| `lhb/config.py` | 路径、环境变量、北京时间、调度时段；`now_cn`、`today_cn`、`iso_now` |
+| `lhb/db.py` | SQLite schema、连接、事务和 meta |
+| `lhb/eastmoney.py` | 东财龙虎榜/席位、腾讯与东财日K采集 |
+| `lhb/sync.py` | `run_sync`、`canonical_daily_rows`、`canonical_seat_events`、`SyncManager` |
+| `lhb/analytics.py` | 成本模型与查询：`load_window`、`compute_position_metrics`、`get_stock_detail`、`get_stock_lhb_daily` |
+| `lhb/roster.py` | 知名游资标签匹配；数据来自 `data/famous_seats.json`，默认配置在 `lhb/roster_default.json` |
+| `lhb/technical.py` | 均线、MACD、前复权日K chart；`fetch_technical` |
+| `lhb/local_kline.py` | 研究 worker 的本地日K缓存；`load_bars` |
+| `lhb/quotes.py` | 实时行情；`market_prefix`、`fetch_quote`、`fetch_quotes` |
+| `lhb/fundflow.py` | 日级与分时资金流；`fetch_fund_flow`、`fetch_intraday_fund_flow` |
+| `lhb/intraday.py` | 个股分时与价格异动；`fetch_intraday` |
+| `lhb/intraday_market.py` | 热门股范围的盘口异动；`build_anomalies` |
+| `lhb/trade_signals.py` | 规则化盘中买卖提示；`build_signals`、`evaluate_position` |
+| `lhb/portfolio.py` | 本机持仓读写与分析；`analyze_holdings`、`upsert_many` |
+| `lhb/holdings_ocr.py` | Windows OCR、持仓布局解析、名称反查代码；`recognize_image`、`parse_ocr_payload` |
+| `lhb/duizi.py` | “对子顶”形态提示；`analyze_quote` |
+| `lhb/lan.py` | 局域网配对码与地址 |
+| `lhb/web.py` | HTTP 路由、鉴权、静态文件和 `AppContext` |
+| `lhb/app.py` | CLI、服务启动、调度、概率 worker、端口复用 |
+
+## 数据与成本口径
+
+- 默认回溯起点 `2026-12-16`，回看与默认展示窗口均为 30 天。
+- 同步流程：抓取 → 同股同日多榜去重并选主披露 → 席位明细按 `TRADE_ID` 去重 → 入库 → 补前复权日K → 重建成本快照。
+- 成本主口径为 FIFO 剩余持仓成本；同时提供净额加权（对话口径）和买入加权交叉校验。实现与边界条件在 `analytics.compute_position_metrics` 和 `tests/test_cost_models.py`。
+- 交易日和展示时间必须按北京时间处理。
+- 后台同步由 `AppContext.manager` 管理；`/api/sync` 触发，`/api/status` 查询。自动调度时段为工作日 17:35、19:40、21:20。
+
+## 数据库
+
+Schema 位于 `lhb/db.py`。
+
+| 表 | 主键 | 内容 |
+| --- | --- | --- |
+| `meta` | `key` | 跟踪起点、回看窗口等设置 |
+| `stocks` | `code` | 股票基础信息 |
+| `lhb_stock_daily` | `(trade_date, code)` | 每日龙虎榜主披露 |
+| `seat_events` | `(trade_date, code, seat_key)` | 每日每席位买卖金额 |
+| `prices` | `(code, trade_date)` | 日K OHLCV |
+| `sync_log` | `id` | 同步记录 |
+| `cost_snapshots` | `(snapshot_date, code, seat_key)` | 每日成本快照 |
+
+## HTTP API
+
+路由在 `lhb/web.py`。错误统一为 `{error: "..."}`；鉴权失败返回 401 与 `{code:"pairing_required"}`。
+
+GET：
+
+| 路径 | 用途 |
+| --- | --- |
+| `/api/health` | 版本、运行模式、是否需要配对 |
+| `/api/lan-info` | 局域网地址与配对码，仅本机 |
+| `/api/meta` | 标签、覆盖与方法摘要 |
+| `/api/overview` | 首页汇总、热门股、游资榜、今日动向 |
+| `/api/stocks` | 热门股列表 |
+| `/api/stocks/{code}` | 个股成本、席位、龙虎榜记录和价格历史 |
+| `/api/stocks/{code}/extra` | 资金流、技术分析、分时、龙虎榜日聚合 |
+| `/api/stocks/{code}/probability` | 实时概率 worker 输出 |
+| `/api/quote/{code}` | 实时行情与对子顶提示 |
+| `/api/seats`、`/api/seats/{alias}` | 席位列表与详情 |
+| `/api/records`、`/api/status` | 记录、同步日志与后台同步状态 |
+| `/api/intraday-anomalies`、`/api/trade-signals` | 盘口异动、买卖提示 |
+| `/api/holdings` | 持仓分析 |
+| `/api/export/positions.csv` | 导出成本估算 CSV |
+
+POST：
+
+| 路径 | 用途 |
+| --- | --- |
+| `/api/sync` | 触发增量或回补同步 |
+| `/api/lan/rotate-token` | 更换配对码 |
+| `/api/holdings`、`/api/holdings/delete` | 新增/更新或删除持仓 |
+| `/api/holdings/import` | 批量合并或覆盖持仓 |
+| `/api/holdings/ocr` | 上传持仓截图并识别 |
+
+LAN 模式通过 `X-Access-Token`、`lhb_token` Cookie 或 `?token=` 鉴权；`LHB_TRUST_LOOPBACK=0` 时回环请求也需配对。
+
+## 前端
+
+`web/app.js` 是单个 IIFE，约 6000 行。它是模块定位最大的文件，必须按符号读取。
+
+- 状态集中在 `state`；路由由 `getRoute`、`handleRouteChange`、`renderView` 管理。
+- 页面路由：`stocks`、`holdings`、`seats`、`records`、`method`。
+- 抽屉路由：`#/stock/<code>`、`#/seat/<alias>`，由 `renderStockDrawerHtml`、`renderSeatDrawerHtml` 渲染。
+- 事件委托：`handleClick`、`handleInput`、`handleChange`；初始化在 `attachEventHandlers`。
+- 转义：动态文本用 `esc()`，属性值用 `attr()`；图标使用 `icon()`。
+- 个股详情结构：成本卡片与始终展开的席位明细 → `#stock-kline-slot` 日K → 技术指标 → 分时/概率/资金流 → 龙虎榜与全部席位。
+- K 线链路：`stockExtraPayload` → `buildKlineChartHtml` → `renderKlineSlots`；悬停用 `handleKlineHover`，点击龙虎榜用 `handleKlineLhbClick` 与 `showKlineSeatPop`。
+- 顶部快速搜索：`renderStockSearchPop`、`syncStockSearchInputs`、`hideStockSearchPop`、`firstQuickSearchCode`。
+- 轮询：盘口异动 30 秒、买卖提示 60 秒、个股行情 8 秒、扩展包 30 秒、概率 15 秒、持仓 30 秒；离开视图时停止。
+
+## 本地缓存与运行文件
+
+- `data/lhb_radar.db`：历史数据库，可能未提交。
+- `data/famous_seats.json`：游资标签配置，可提交。
+- `data/access_token.txt`、`data/holdings.json`：秘密或个人数据，禁止提交。
+- `data/live_probability.json`：概率 worker 输出，不提交。
+- `research/probability/live_state/klines_live.csv.gz`：worker 实时日K缓存。
+- `research/probability/data/*.csv.gz`：研究数据缓存，不提交。
+- `research/probability/artifacts/`：worker 所需模型，应保留。
+- `release/`、`build/`：构建产物，不提交。
+
+## 稳定约束
+
+- OCR 仅支持 Windows 10/11 的 `Windows.Media.Ocr`；无代码名称布局依赖腾讯 smartbox，东财基金搜索兜底。
+- `technical.fetch_technical` 返回最多 90 根前复权日K；优先新鲜本地缓存，再远程数据，最后过期本地缓存。
+- 持仓与配对码只存在本机，不应进入测试数据或 Git。
+- `web/app.js` 存在少量旧绘图死代码；清理前必须用 `rg` 确认无引用。

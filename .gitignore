@@ -20,6 +20,8 @@ data/*.sqlite-wal
 *.sqlite-shm
 *.sqlite-wal
 *.sqlite
+tests/_lan_auth_test.db
+tests/_lan_auth_test.db-*
 
 # 研究数据缓存（体积大，可重新生成）
 research/probability/live_state/

@@ -1,0 +1,4 @@
+interface:
+  display_name: "跨电脑项目协作"
+  short_description: "用仓库化上下文在不同电脑和 Agent 间低成本接续开发"
+  default_prompt: "使用 $cross-computer-dev 为当前项目建立或维护跨电脑协作上下文，并按需继续本轮开发。"
