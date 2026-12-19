@@ -50,7 +50,7 @@ python scripts\handoff.py checkpoint --message "handoff: 简要说明" --push
 
 新项目优先在 GitHub 使用模板 [`yuanbugai/painless-cross-agent-dev`](https://github.com/yuanbugai/painless-cross-agent-dev)，或在 clone 后运行其 `scripts/bootstrap_project.py`。已有项目再用本 Skill 迁移，避免重复搭建协议。
 
-新电脑首次 clone 后安装通用 Skill：
+新电脑首次 clone 后安装通用 Skill；`auto` 会安装到 Codex，并在检测到 Claude Code 配置时同步安装：
 
 ```powershell
 python .codex\skills\cross-computer-dev\scripts\install_skill.py
@@ -62,7 +62,7 @@ python .codex\skills\cross-computer-dev\scripts\install_skill.py
 python .codex\skills\cross-computer-dev\scripts\audit_context.py --strict
 ```
 
-Skill 安装位置为 `$CODEX_HOME/skills/cross-computer-dev`；未设置 `CODEX_HOME` 时使用 `~/.codex/skills/cross-computer-dev`。
+Skill 安装位置为 `$CODEX_HOME/skills/cross-computer-dev`（默认 `~/.codex/skills/cross-computer-dev`）和 `~/.claude/skills/cross-computer-dev`。可用 `--target codex|claude|all` 显式选择。
 
 ## 基础检查
 

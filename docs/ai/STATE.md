@@ -15,7 +15,7 @@
 - 盘中买卖提示、浏览器通知、我的持仓、Windows 持仓截图 OCR。
 - LAN 配对、后台同步、实时概率 worker、Windows 便携包。
 - 重复启动时复用同版本服务。
-- 通用跨电脑开发 Skill 已放入仓库并安装到本机 Codex。
+- 通用跨电脑开发 Skill 已放入仓库，并安装到本机 Codex 与 Claude Code；安装器支持按 Agent 目标自动选择。
 - 公共基项目包含各 Agent 薄入口、分层上下文、实时交接、自动 checkpoint、上下文审计、首次自举、CI、可选 CD、Dependabot 和每周模板同步。
 - 当前任务通过 `HANDOFF.md` 和 Git checkpoint 跨电脑传递。
 

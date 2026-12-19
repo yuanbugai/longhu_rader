@@ -13,6 +13,7 @@
 - 新增实时 `HANDOFF.md` 和 Git checkpoint 协议，其他设备拉取后可由任意 Agent 自动接续当前任务。
 - 发布公共 GitHub Template `yuanbugai/painless-cross-agent-dev`，内置跨 Agent 入口、上下文分层、首次项目自举、统一验证、可选持续部署、Dependabot 和每周模板同步。
 - `$cross-computer-dev` Skill 默认推荐使用该基项目；新项目无需在目标设备预装 Skill，派生项目会自动同步通用托管文件。
+- Skill 安装器新增 Claude Code 支持，可自动安装到 Codex 与检测到的 Claude Code 配置目录，并支持 `--target codex|claude|all`。
 
 ### 测试
 

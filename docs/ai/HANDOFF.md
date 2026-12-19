@@ -3,10 +3,10 @@
 > 这是跨电脑、跨 Agent 的实时工作记忆。开始任务前先读，结束任务前替换过期内容，不要追加聊天流水账。
 
 <!-- HANDOFF_META_START -->
-- 更新时间: 2026-12-19T07:27:02Z
+- 更新时间: 2026-12-19T07:28:24Z
 - 分支: `main`
-- 基线提交: `1b75151adb7a`
-- 快照包含变更: `.codex/skills/cross-computer-dev/SKILL.md`, `.codex/skills/cross-computer-dev/agents/openai.yaml`, `.codex/skills/cross-computer-dev/references/context-pack.md`, `CHANGELOG.md`, `README.md`, `docs/ai/HANDOFF.md`, `docs/ai/STATE.md`, `docs/ai/VERIFY.md`
+- 基线提交: `9ff302786a0f`
+- 快照包含变更: `.codex/skills/cross-computer-dev/SKILL.md`, `.codex/skills/cross-computer-dev/scripts/install_skill.py`, `CHANGELOG.md`, `docs/ai/HANDOFF.md`, `docs/ai/STATE.md`, `docs/ai/VERIFY.md`
 <!-- HANDOFF_META_END -->
 
 ## 当前目标
@@ -31,7 +31,7 @@
 - 基项目包含精简 `AGENTS.md`、各 Agent 薄入口、`docs/ai/` 分层文档、实时交接与 checkpoint、上下文审计、首次项目自举、统一验证入口、可选持续部署和模板同步脚本。
 - 基项目已配置 `Verify`、`Deploy`、`Template Sync` 工作流和 Dependabot；最新工作流均通过，已被手动升级取代的两个 Dependabot PR 已关闭。
 - 派生项目每周自动同步基项目的通用入口与托管脚本，不覆盖业务代码、架构、功能索引、验证逻辑或部署逻辑。
-- 本项目 `$cross-computer-dev` Skill 已默认指向该基项目，并重新安装到本机 Codex；仓库源码与安装副本哈希一致。
+- 本项目 `$cross-computer-dev` Skill 已默认指向该基项目，并安装到本机 Codex 与 Claude Code；安装器现同时支持两种 Agent，仓库源码与安装副本哈希一致。
 - 本项目的 `README.md`、`docs/ai/VERIFY.md`、`STATE.md` 和 `CHANGELOG.md` 已补充基项目入口与协作约定。
 
 ## 关键决策
@@ -51,7 +51,7 @@
 - 基项目 `scripts/verify.py`：上下文审计 0 错误、0 警告，交接检查通过。
 - 基项目 `scripts/sync_template.py --check`：基项目模式下安全跳过。
 - GitHub API：模板仓库 `is_template=true`，开放 PR 为 0，最新 `Verify`、`Deploy` 工作流通过，手动 `Template Sync` 曾通过。
-- Skill 源码与本机安装副本 SHA-256 一致。
+- Skill 源码与本机 Codex、Claude Code 安装副本 SHA-256 一致。
 - 本项目文档与 Skill 更新后：上下文审计 `0 errors, 0 warnings`，交接检查通过，`git diff --check` 通过。
 
 ## 下一步

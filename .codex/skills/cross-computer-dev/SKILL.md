@@ -61,4 +61,4 @@ Do not commit or push unless the user asked or the repository's collaboration co
 - [Agent entrypoints](references/agent-entrypoints.md): short entrypoint patterns for Codex, Claude, Gemini, Cursor, and Copilot.
 - `scripts/audit_context.py`: validate required files, size budgets, and local Markdown links.
 - `scripts/handoff.py`: initialize, update metadata, validate, show, and checkpoint the live handoff.
-- `scripts/install_skill.py`: install or update this Skill into `$CODEX_HOME/skills` or `~/.codex/skills`.
+- `scripts/install_skill.py`: install or update this Skill for Codex (`$CODEX_HOME/skills` or `~/.codex/skills`) and Claude Code (`~/.claude/skills`); `--target` can select `auto`, `all`, `codex`, or `claude`.
