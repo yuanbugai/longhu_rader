@@ -22,6 +22,7 @@
 | 实时涨跌概率 | `research/probability/live_worker.py`；`web.py`：`_live_probability_payload` | `startLiveProbabilityPolling`、`fetchLiveProbability`、`renderLiveProbability` | `test_live_probability.py` |
 | LAN 配对与鉴权 | `lan.py`；`web.py`：`make_handler`、`AppContext` | 配对页与 `api()` 的 token 处理 | `test_lan_auth.py` |
 | 服务启动与端口复用 | `app.py`：`main`、`_existing_service_url`、`_bind_host` | 无 | `test_app_startup.py` |
+| Agent 任务完成通知 | `.codex/notifications/notify-turn-complete.ps1`；`scripts/install_agent_notifier.py`：`install`、`update_config_text` | Windows Toast / NotifyIcon | `test_agent_notifier.py` |
 | Windows 便携包 | `packaging/build_windows.py` | 打包后的 `web/app.js` | 必须运行包内 exe 冒烟 |
 | 跨平台源码包 | `packaging/build_cross_platform.py` | 无 | 检查包内容与启动 |
 

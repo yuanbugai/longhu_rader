@@ -64,6 +64,26 @@ python .codex\skills\cross-computer-dev\scripts\audit_context.py --strict
 
 Skill 安装位置为 `$CODEX_HOME/skills/cross-computer-dev`（默认 `~/.codex/skills/cross-computer-dev`）和 `~/.claude/skills/cross-computer-dev`。可用 `--target codex|claude|all` 显式选择。
 
+## Agent 任务完成通知
+
+Windows 上可让 Codex 在每轮任务完成后发送系统通知。通知标题包含项目名，正文使用最终回复摘要，因此正在查看其他会话或页面时也能收到提示。
+
+新电脑首次 clone 后安装：
+
+```powershell
+python scripts\install_agent_notifier.py
+```
+
+安装器会把通知脚本复制到 `$CODEX_HOME\notifications\notify-turn-complete.ps1`，并幂等写入 `$CODEX_HOME\config.toml` 顶层 `notify`。若 `python` 别名不可用，使用机器上的实际 Python 3.10+ 解释器。
+
+安装后需要新开 Codex 会话才能加载，因为运行中的会话不会热更新 `notify`。可先手动验证系统通知：
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .codex\notifications\notify-turn-complete.ps1 -Test
+```
+
+Windows 专注助手、勿扰模式或关闭系统通知会拦截弹窗。通知失败不会影响任务结果，错误记录到 `%TEMP%\codex-task-notifier.log`。
+
 ## 基础检查
 
 ```powershell
