@@ -117,6 +117,79 @@ class HoldingsOcrParserTests(unittest.TestCase):
         self.assertEqual(second["quantity"], 500)
         self.assertAlmostEqual(second["cost"], 3.408)
 
+    def test_market_value_layout_with_code_column(self):
+        data = payload(
+            [
+                word("市", 50, 20, 37, 38),
+                word("值", 91, 20, 37, 38),
+                word("证", 764, 20, 38, 36),
+                word("券", 805, 20, 37, 38),
+                word("代", 846, 20, 38, 38),
+                word("码", 888, 20, 38, 36),
+            ],
+            [
+                word("科", 49, 120, 44, 43),
+                word("半", 97, 120, 42, 43),
+                word("导", 145, 121, 43, 42),
+                word("体", 191, 120, 44, 44),
+                word("+", 490, 160, 28, 28),
+                word("添", 529, 158, 34, 33),
+                word("加", 565, 157, 32, 34),
+                word("588710", 779, 153, 145, 35),
+                word("计", 1126, 155, 37, 36),
+                word("算", 1166, 155, 35, 36),
+            ],
+            [
+                word("9", 50, 185, 21, 35),
+                word(",", 73, 214, 7, 13),
+                word("912", 84, 185, 71, 36),
+                word(".", 159, 213, 6, 6),
+                word("70", 169, 185, 45, 35),
+            ],
+            [
+                word("神", 50, 270, 41, 44),
+                word("州", 98, 270, 39, 43),
+                word("信", 144, 270, 44, 43),
+                word("息", 192, 270, 43, 43),
+                word("000555", 780, 303, 145, 35),
+                word("2", 50, 335, 21, 35),
+                word(",", 73, 364, 7, 13),
+                word("908", 84, 335, 71, 35),
+                word(".", 159, 363, 6, 6),
+                word("00", 170, 335, 44, 35),
+            ],
+            [
+                word("大", 50, 430, 43, 43),
+                word("连", 98, 430, 42, 44),
+                word("热", 145, 430, 43, 43),
+                word("电", 196, 430, 39, 42),
+                word("600719", 779, 463, 146, 35),
+                word("0", 51, 495, 19, 35),
+                word(".", 74, 524, 6, 6),
+                word("00", 85, 495, 44, 35),
+            ],
+        )
+        result = holdings_ocr.parse_ocr_payload(data)
+        self.assertEqual(result["layout"], "market_value")
+        self.assertEqual(result["header_fields"], ["market_value", "stock"])
+        self.assertEqual([item["code"] for item in result["candidates"]], ["588710", "000555"])
+        first, second = result["candidates"]
+        self.assertEqual(first["ocr_name"], "科半导体")
+        self.assertAlmostEqual(first["market_value"], 9912.7)
+        self.assertIsNone(first["quantity"])
+        self.assertIsNone(first["cost"])
+        self.assertEqual(second["ocr_name"], "神州信息")
+        self.assertAlmostEqual(second["market_value"], 2908.0)
+
+    def test_estimate_quantity_snaps_to_board_lots(self):
+        self.assertEqual(holdings_ocr._estimate_quantity(9912.7, 0.833), 11900)
+        self.assertEqual(holdings_ocr._estimate_quantity(945.0, 9.45), 100)
+        self.assertEqual(holdings_ocr._estimate_quantity(5492.0, 27.9), 200)
+        self.assertEqual(holdings_ocr._estimate_quantity(1000.0, 3.1), 300)
+        self.assertEqual(holdings_ocr._estimate_quantity(50.0, 2.5), 20)
+        self.assertIsNone(holdings_ocr._estimate_quantity(0.0, 3.0))
+        self.assertIsNone(holdings_ocr._estimate_quantity(1000.0, None))
+
 
 if __name__ == "__main__":
     unittest.main()

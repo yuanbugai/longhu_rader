@@ -6,8 +6,8 @@
   const WINDOW_OPTIONS = [7, 14, 30];
   const NAV_ITEMS = [
     { id: "stocks", label: "热门股" },
-    { id: "holdings", label: "我的持仓" },
     { id: "seats", label: "游资席位" },
+    { id: "holdings", label: "我的持仓" },
     { id: "records", label: "每日记录" },
     { id: "method", label: "方法说明" },
   ];
@@ -302,6 +302,7 @@
     drawer: null,
     drawerToken: 0,
     seatShowAll: false,
+    seatSort: "default",
     methodSample: { loading: false, data: null, error: null, token: 0 },
     pollTimer: null,
     pollBusy: false,
@@ -1441,8 +1442,10 @@
       </section>`;
   }
 
-  function renderTradeSignalWindow(side, section) {
+  function renderTradeSignalWindow(side, section, options = {}) {
     const isBuy = side === "buy";
+    const previous = !!options.previous;
+    const date = options.date || "";
     const items = Array.isArray(section.items) ? section.items : [];
     const rows = items
       .map((item, index) => {
@@ -1461,32 +1464,61 @@
           chips.push(`<span class="chip chip-green">回落 ${num(item.pullback_pct).toFixed(2)}%</span>`);
           chips.push(`<span class="chip chip-green">主力净流出 ${fmtMoney(Math.abs(mainNet))}</span>`);
         }
+        const priceLabel = previous ? "收盘" : "现价";
+        const hasToday =
+          previous &&
+          item.today_change_pct !== null &&
+          item.today_change_pct !== undefined &&
+          item.today_price !== null &&
+          item.today_price !== undefined;
+        const todayHtml = previous
+          ? hasToday
+            ? `<span class="trade-signal-today" title="今日实时对比">今日 <b>${fmtPrice(item.today_price)}</b> <em class="${trendClass(item.today_change_pct)}">${fmtPct(item.today_change_pct)}</em></span>`
+            : `<span class="trade-signal-today is-missing">今日 —</span>`
+          : "";
         return `
           <button class="trade-signal-row" type="button" data-action="open-stock" data-code="${attr(item.code)}" aria-label="查看 ${attr(item.name || item.code)} 的股票详情">
             <span class="trade-signal-rank">${String(index + 1).padStart(2, "0")}</span>
             <span class="trade-signal-main">
               <span class="trade-signal-name">${esc(item.name || item.code)} <small>${esc(item.code)}</small></span>
-              <span class="trade-signal-meta">现价 <b>${fmtPrice(item.price)}</b> <em class="${trendClass(item.change_pct)}">${fmtPct(item.change_pct)}</em></span>
+              <span class="trade-signal-meta">${priceLabel} <b>${fmtPrice(item.price)}</b> <em class="${trendClass(item.change_pct)}">${fmtPct(item.change_pct)}</em>${todayHtml}</span>
             </span>
             <span class="trade-signal-tags">${chips.join("")}</span>
           </button>`;
       })
       .join("");
     const mark = isBuy ? "提示买入" : "提示卖出";
-    const kicker = isBuy ? "CONSENSUS · STRONG RISE" : "DIVERGENCE · SELL RISK";
-    const subtitle = isBuy ? "一致 · 强势冲高 · 主力净流入" : "分歧严重 · 冲高回落 · 主力出货";
+    const dateTag = previous && date ? `<span class="trade-signal-date-tag">前一日 ${esc(date)}</span>` : "";
+    const kicker = previous
+      ? isBuy
+        ? "PREVIOUS · CONSENSUS"
+        : "PREVIOUS · DIVERGENCE"
+      : isBuy
+      ? "CONSENSUS · STRONG RISE"
+      : "DIVERGENCE · SELL RISK";
+    const subtitle = previous
+      ? isBuy
+        ? "前一交易日收盘口径 · 一致 · 强势冲高 · 主力净流入"
+        : "前一交易日收盘口径 · 分歧严重 · 冲高回落 · 主力出货"
+      : isBuy
+      ? "一致 · 强势冲高 · 主力净流入"
+      : "分歧严重 · 冲高回落 · 主力出货";
     const emptyText = isBuy
-      ? "当前没有同时满足“强势冲高 + 主力净流入”的热门股。"
-      : "当前没有同时满足“冲高回落 + 主力净流出”的热门股。";
-    const criteria = isBuy
+      ? `${previous ? "前一交易日" : "当前"}没有同时满足“强势冲高 + 主力净流入”的热门股。`
+      : `${previous ? "前一交易日" : "当前"}没有同时满足“冲高回落 + 主力净流出”的热门股。`;
+    const criteria = previous
+      ? isBuy
+        ? "口径（前一日日K近似）：涨幅≥4% · 距日高≤1.2% · 收盘≥均价近似值 · 主力净流入"
+        : "口径（前一日日K近似）：最高涨幅≥4% · 自高回落≥2.5% · 回吐≥45% · 收盘<均价近似值 · 主力净流出≥0.5%成交额"
+      : isBuy
       ? "口径：涨幅≥4% · 距日高≤1.2% · 不破分时均价 · 主力净流入"
       : "口径：最高涨幅≥4% · 自高回落≥2.5% · 回吐≥45% · 跌破均价 · 主力净流出≥0.5%成交额";
     return `
-      <section class="trade-signal-window is-${side}">
+      <section class="trade-signal-window is-${side} ${previous ? "is-previous" : ""}">
         <div class="trade-signal-window-head">
           <div>
             <div class="trade-signal-kicker">${kicker}</div>
-            <h3 class="trade-signal-title">${mark}</h3>
+            <h3 class="trade-signal-title">${mark}${dateTag}</h3>
             <div class="trade-signal-window-sub">${subtitle}</div>
           </div>
           <span class="trade-signal-count">${items.length} 只</span>
@@ -1494,6 +1526,38 @@
         ${rows ? `<div class="trade-signal-list">${rows}</div>` : `<div class="trade-signal-empty">${emptyText}</div>`}
         <div class="trade-signal-criteria" title="${attr(section.criteria || criteria)}">${criteria}</div>
       </section>`;
+  }
+
+  function renderTradeSignalPrevious(previous, todayBuyCount, todaySellCount) {
+    if (!previous) return "";
+    if (previous.error) {
+      return `<div class="trade-signal-compare-error mini-empty">${esc(previous.error)}</div>`;
+    }
+    const buy = previous.buy || {};
+    const sell = previous.sell || {};
+    const date = previous.date || "";
+    if (!date) {
+      return `<div class="trade-signal-compare-error mini-empty">暂无上一交易日日K数据，无法生成前一日对比。</div>`;
+    }
+    const prevBuyCount = num(buy.count);
+    const prevSellCount = num(sell.count);
+    const partialNote = previous.partial ? " 部分候选的资金流数据缺失，前一日结果可能不完整。" : "";
+    return `
+      <div class="trade-signal-compare">
+        <div>
+          <div class="trade-signal-compare-kicker">PREVIOUS TRADING DAY · COMPARISON</div>
+          <div class="trade-signal-compare-title">前一交易日对比 <span>${esc(date)}</span></div>
+        </div>
+        <div class="trade-signal-compare-stats">
+          <span class="trade-signal-compare-chip is-buy">买入 今日 ${todayBuyCount} / 前日 ${prevBuyCount}</span>
+          <span class="trade-signal-compare-chip is-sell">卖出 今日 ${todaySellCount} / 前日 ${prevSellCount}</span>
+        </div>
+      </div>
+      <div class="trade-signal-compare-note">${esc(previous.note || "")}${esc(partialNote)}</div>
+      <div class="trade-signal-grid is-previous">
+        ${renderTradeSignalWindow("buy", buy, { previous: true, date })}
+        ${renderTradeSignalWindow("sell", sell, { previous: true, date })}
+      </div>`;
   }
 
   function renderTradeSignalPanel(data) {
@@ -1504,9 +1568,11 @@
     const flowAttempts = num(data.flow_attempt_count);
     const flowFailures = num(data.flow_failure_count);
     const flowUnavailable = flowAttempts > 0 && flowFailures >= flowAttempts;
-    body.innerHTML = flowUnavailable
+    const todayHtml = flowUnavailable
       ? `<div class="mini-empty">主力资金流数据暂时不可用，买卖提示暂不计算，稍后自动重试。</div>`
       : `<div class="trade-signal-grid">${renderTradeSignalWindow("buy", buy)}${renderTradeSignalWindow("sell", sell)}</div>`;
+    const previousHtml = renderTradeSignalPrevious(data.previous, num(buy.count), num(sell.count));
+    body.innerHTML = `${todayHtml}${previousHtml}`;
     const sub = byId("trade-signal-sub");
     if (sub) {
       sub.textContent = `当前窗口热门股 ${num(data.universe)} 只 · 实时价格与主力资金流 · 数据截至 ${fmtTimestamp(data.generated_at)}`;
@@ -1516,7 +1582,10 @@
     const foot = byId("trade-signal-foot");
     if (foot) {
       const partial = data.partial ? " 部分候选的资金流数据暂时不可用，结果可能不完整。" : "";
-      foot.textContent = `${data.disclaimer || "信号仅作盘面形态提示，不构成投资建议。"} ${partial}数据来源：${data.source || "腾讯证券 + 新浪财经"}；约每分钟刷新。`;
+      const previousSource = data.previous
+        ? `；前一日对比：${data.previous.source || "本机日K + 新浪历史资金流向"}`
+        : "";
+      foot.textContent = `${data.disclaimer || "信号仅作盘面形态提示，不构成投资建议。"} ${partial}数据来源：${data.source || "腾讯证券 + 新浪财经"}${previousSource}；约每分钟刷新。`;
     }
   }
 
@@ -4016,13 +4085,11 @@
     let content = "";
     if (state.drawer.type === "stock") content = renderStockDrawerHtml(state.drawer);
     else content = renderSeatDrawerHtml(state.drawer);
-    if (state.drawer.type === "stock") {
-      // 个股详情使用全屏页面，不再显示右侧抽屉遮罩。
-      root.innerHTML = content;
-      const drawerEl = root.querySelector(".drawer");
-      if (drawerEl) drawerEl.classList.add("drawer-stock");
-    } else {
-      root.innerHTML = `<div class="drawer-overlay" data-action="close-drawer" role="presentation"></div>${content}`;
+    // 个股详情与游资席位详情均使用全屏页面，不再显示右侧抽屉遮罩。
+    root.innerHTML = content;
+    const drawerEl = root.querySelector(".drawer");
+    if (drawerEl) {
+      drawerEl.classList.add(state.drawer.type === "stock" ? "drawer-stock" : "drawer-seat");
     }
     if (!root.contains(document.activeElement)) {
       const closeButton = root.querySelector(".drawer-close");
@@ -4043,6 +4110,7 @@
     resetStockDetailIntelligence();
     state.lastFocus = document.activeElement;
     state.seatShowAll = false;
+    state.seatSort = "default";
     state.drawer =
       drawer.type === "stock"
         ? {
@@ -6000,7 +6068,18 @@
   }
 
   function positionCardHtml(position, isActive) {
-    const events = position.events || [];
+    const events = (position.events || [])
+      .slice()
+      .sort((a, b) => String(b.trade_date || "").localeCompare(String(a.trade_date || "")));
+    const totalNet = events.reduce((sum, event) => sum + num(event.net_amt), 0);
+    const totalBuy = events.reduce((sum, event) => sum + num(event.buy_amt), 0);
+    const totalSell = events.reduce((sum, event) => sum + num(event.sell_amt), 0);
+    const directionText = totalNet > 0 ? "净买入" : totalNet < 0 ? "净卖出" : "净额持平";
+    const directionClass = totalNet > 0 ? "is-buy" : totalNet < 0 ? "is-sell" : "is-flat";
+    const latest = events[0] || null;
+    const latestNet = latest ? num(latest.net_amt) : 0;
+    const latestDirection = latestNet > 0 ? "净买入" : latestNet < 0 ? "净卖出" : "净额持平";
+    const latestClass = latestNet > 0 ? "is-buy" : latestNet < 0 ? "is-sell" : "is-flat";
     const flags = (position.flags || [])
       .map((flag) => `<span class="flag" title="${attr(flag.code || "")}">${icon("info", 11)}${esc(flag.text)}</span>`)
       .join("");
@@ -6068,9 +6147,13 @@
         </div>
         <div class="position-strip">
           ${statusChip(position.status, position.status_label)}
-          <span>估算剩余市值 <b>${fmtMoney(position.fifo_market_value)}</b></span>
-          <span>买入日 <b>${num(position.buy_days)}</b> / 卖出日 <b>${num(position.sell_days)}</b></span>
-          <span>最新事件 <b>${esc(position.last_event_date || "—")}</b></span>
+          <span class="position-strip-fact is-market"><span class="strip-label">估算剩余市值</span><b>${fmtMoney(position.fifo_market_value)}</b></span>
+          <span class="position-strip-fact"><span class="strip-label">买入日</span><b>${num(position.buy_days)}</b><span class="strip-sep">/</span><span class="strip-label">卖出日</span><b>${num(position.sell_days)}</b></span>
+          <span class="position-strip-fact is-latest ${latestClass}"><span class="strip-label">最新事件</span><b>${esc(position.last_event_date || "—")}</b></span>
+        </div>
+        <div class="position-flow">
+          <span class="position-direction ${directionClass}">游资方向：${directionText} <b>${fmtMoney(totalNet, { signed: true, precise: true })}</b><small>买 ${fmtMoney(totalBuy)} / 卖 ${fmtMoney(totalSell)}</small></span>
+          ${latest ? `<span class="position-latest-move ${latestClass}">最新动向：${esc(latest.trade_date || "—")} ${latestDirection} <b>${fmtMoney(latest.net_amt, { signed: true, precise: true })}</b><small>买 ${fmtMoney(latest.buy_amt)} / 卖 ${fmtMoney(latest.sell_amt)}</small></span>` : ""}
         </div>
         ${flags ? `<div class="flag-row">${flags}</div>` : ""}
         <div class="position-events">
@@ -6252,6 +6335,51 @@
      游资席位抽屉
      ------------------------------------------------------------------------ */
 
+  function seatSortOptions() {
+    const options = [
+      ["default", "默认（持仓优先）"],
+      ["cost_asc", "成本从低到高"],
+      ["cost_desc", "成本从高到低"],
+      ["move", "最新动向（最近上榜）"],
+    ];
+    return options
+      .map(
+        ([value, label]) =>
+          `<option value="${value}" ${state.seatSort === value ? "selected" : ""}>${label}</option>`
+      )
+      .join("");
+  }
+
+  function sortSeatPositions(positions, sort) {
+    const list = [...(positions || [])];
+    if (sort === "cost_asc" || sort === "cost_desc") {
+      const dir = sort === "cost_asc" ? 1 : -1;
+      list.sort((a, b) => {
+        const ac = a.fifo_cost;
+        const bc = b.fifo_cost;
+        const aOk = ac !== null && ac !== undefined && Number.isFinite(Number(ac));
+        const bOk = bc !== null && bc !== undefined && Number.isFinite(Number(bc));
+        if (aOk !== bOk) return aOk ? -1 : 1;
+        if (aOk && bOk) {
+          const diff = (Number(ac) - Number(bc)) * dir;
+          if (Math.abs(diff) > 1e-9) return diff;
+        }
+        return num(b.activity) - num(a.activity);
+      });
+    } else if (sort === "move") {
+      list.sort((a, b) => {
+        const ad = (a.latest_event && a.latest_event.trade_date) || "";
+        const bd = (b.latest_event && b.latest_event.trade_date) || "";
+        if (ad !== bd) return bd.localeCompare(ad);
+        const an = a.latest_event ? Math.abs(num(a.latest_event.net_amt)) : -1;
+        const bn = b.latest_event ? Math.abs(num(b.latest_event.net_amt)) : -1;
+        if (an !== bn) return bn - an;
+        return num(b.activity) - num(a.activity);
+      });
+    }
+    return list;
+  }
+
   function renderSeatDrawerHtml(drawer) {
     if (drawer.loading) {
       return drawerShell(
@@ -6315,10 +6443,46 @@
       })
       .join("");
     const positions = data.positions || [];
-    const shown = state.seatShowAll ? positions : positions.slice(0, 24);
+    const sortedPositions = sortSeatPositions(positions, state.seatSort);
+    const shown = state.seatShowAll ? sortedPositions : sortedPositions.slice(0, 24);
     const positionHtml = shown
-      .map(
-        (position) => `
+      .map((position) => {
+        const latestEvent =
+          position.latest_event ||
+          ((position.events || []).length ? position.events[position.events.length - 1] : null);
+        const latestNet = latestEvent ? num(latestEvent.net_amt) : 0;
+        const latestClass = latestNet > 0 ? "is-buy" : latestNet < 0 ? "is-sell" : "is-flat";
+        const latestDirection = latestNet > 0 ? "净买入" : latestNet < 0 ? "净卖出" : "净额持平";
+        const moveHtml = latestEvent
+          ? `<div class="seat-position-move ${latestClass}" title="${attr(latestEvent.reason || "")}">
+              <span class="seat-position-move-label">最新动向</span>
+              <span class="seat-position-move-date">${esc(shortDate(latestEvent.trade_date))}</span>
+              <b class="seat-position-move-dir">${latestDirection}</b>
+              <span class="seat-position-move-net">${fmtMoney(latestEvent.net_amt, { signed: true })}</span>
+              <span class="seat-position-move-sub">买 ${fmtMoney(latestEvent.buy_amt)} / 卖 ${fmtMoney(latestEvent.sell_amt)}</span>
+            </div>`
+          : `<div class="seat-position-move is-flat">
+              <span class="seat-position-move-label">最新动向</span>
+              <span class="seat-position-move-sub">窗口内暂无上榜记录</span>
+            </div>`;
+        const livePrice = Number(position.live_price);
+        const hasLive = Number.isFinite(livePrice) && livePrice > 0;
+        const displayPrice = hasLive ? livePrice : position.latest_close;
+        const pctRaw =
+          position.live_change_pct !== null && position.live_change_pct !== undefined
+            ? position.live_change_pct
+            : position.change_pct;
+        const hasPct =
+          pctRaw !== null && pctRaw !== undefined && Number.isFinite(Number(pctRaw));
+        const pctHtml = hasPct
+          ? `<em class="seat-price-change ${trendClass(pctRaw)}">${fmtPct(pctRaw)}</em>`
+          : "";
+        const fifoCostNum = Number(position.fifo_cost);
+        const pnlPct =
+          hasLive && Number.isFinite(fifoCostNum) && fifoCostNum > 0
+            ? (livePrice / fifoCostNum - 1) * 100
+            : position.fifo_pnl_pct;
+        return `
           <button class="seat-position" type="button" data-action="open-stock" data-code="${attr(position.code)}">
             <div class="seat-position-head">
               <div>
@@ -6327,14 +6491,15 @@
               </div>
               ${statusChip(position.status, position.status_label)}
             </div>
+            ${moveHtml}
             <div class="seat-position-grid">
               <div class="metric"><span class="metric-label">FIFO 剩余成本</span><span class="metric-value num is-primary">${fmtPrice(position.fifo_cost)}</span></div>
               <div class="metric"><span class="metric-label">对话口径</span><span class="metric-value num">${fmtPrice(position.net_weighted_cost)}</span></div>
-              <div class="metric"><span class="metric-label">最新价</span><span class="metric-value num">${fmtPrice(position.latest_close)}</span></div>
-              <div class="metric"><span class="metric-label">FIFO 浮动盈亏</span><span class="metric-value num ${trendClass(position.fifo_pnl_pct)}">${position.fifo_pnl_pct === null || position.fifo_pnl_pct === undefined ? "—" : fmtPct(position.fifo_pnl_pct)}</span></div>
+              <div class="metric"><span class="metric-label">最新价${hasLive ? "（实时）" : ""}</span><span class="metric-value num seat-price-value">${fmtPrice(displayPrice)}${pctHtml}</span></div>
+              <div class="metric"><span class="metric-label">FIFO 浮动盈亏</span><span class="metric-value num ${trendClass(pnlPct)}">${pnlPct === null || pnlPct === undefined ? "—" : fmtPct(pnlPct)}</span></div>
             </div>
-          </button>`
-      )
+          </button>`;
+      })
       .join("");
     const events = data.events || [];
     const eventHtml = events
@@ -6386,7 +6551,12 @@
             <h3 class="section-title">成本观察</h3>
             <div class="section-sub">只展示窗口内出现过的知名游资席位组合；点击可打开个股详情。</div>
           </div>
-          <span class="section-count">${positions.length} 个组合</span>
+          <div class="seat-sort-tools">
+            <span class="section-count">${positions.length} 个组合</span>
+            <select class="select-control seat-sort-select" data-sort="seat-sort" aria-label="成本观察排序">
+              ${seatSortOptions()}
+            </select>
+          </div>
         </div>
         ${
           positionHtml
@@ -6783,6 +6953,12 @@
       } else if (sortSelect.dataset.sort === "seats") {
         state.filters.seatsSort = sortSelect.value;
         renderSeatListBody();
+      } else if (sortSelect.dataset.sort === "seat-sort") {
+        const previousScroll = $(".drawer-body") ? $(".drawer-body").scrollTop : 0;
+        state.seatSort = sortSelect.value;
+        renderDrawer();
+        const body = $(".drawer-body");
+        if (body) body.scrollTop = previousScroll;
       }
     }
   }

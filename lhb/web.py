@@ -109,6 +109,37 @@ def _date_param(query: dict[str, list[str]], name: str) -> str | None:
     return value or None
 
 
+def _price_bars_for_codes(conn, codes: list[str], *, days: int = 45) -> dict[str, list[dict[str, Any]]]:
+    """Load recent daily OHLC bars from the local prices table for signal replay."""
+    clean = [str(code) for code in codes if code]
+    if not clean:
+        return {}
+    start = (today_cn() - timedelta(days=days)).isoformat()
+    placeholders = ",".join("?" for _ in clean)
+    rows = conn.execute(
+        f"""
+        SELECT code, trade_date, open, high, low, close, volume
+        FROM prices
+        WHERE code IN ({placeholders}) AND trade_date >= ?
+        ORDER BY code, trade_date
+        """,
+        (*clean, start),
+    ).fetchall()
+    bars: dict[str, list[dict[str, Any]]] = {}
+    for row in rows:
+        bars.setdefault(row["code"], []).append(
+            {
+                "date": row["trade_date"],
+                "open": row["open"],
+                "high": row["high"],
+                "low": row["low"],
+                "close": row["close"],
+                "volume": row["volume"],
+            }
+        )
+    return bars
+
+
 def _live_probability_payload(code: str) -> dict[str, Any]:
     """读取本机概率 worker 写出的实时结果。"""
     path = config.LIVE_PROBABILITY_PATH
@@ -540,6 +571,39 @@ def make_handler(ctx: AppContext) -> type[BaseHTTPRequestHandler]:
                     except trade_signals.SignalError as exc:
                         self._error(503, str(exc))
                         return
+                    try:
+                        bars_by_code = _price_bars_for_codes(conn, scope["codes"])
+                        previous = trade_signals.build_previous_signals(
+                            scope["codes"],
+                            scope["names"],
+                            bars_by_code=bars_by_code,
+                        )
+                        previous_codes = sorted(
+                            {
+                                str(item.get("code"))
+                                for side in ("buy", "sell")
+                                for item in (previous.get(side) or {}).get("items") or []
+                                if item.get("code")
+                            }
+                        )
+                        today_quotes: dict[str, dict[str, Any]] = {}
+                        if previous_codes:
+                            try:
+                                today_quotes = quotes.fetch_quotes(previous_codes)
+                            except Exception:  # noqa: BLE001
+                                today_quotes = {}
+                        payload["previous"] = trade_signals.with_today_performance(
+                            previous,
+                            today_quotes,
+                            bars_by_code=bars_by_code,
+                        )
+                    except Exception:  # noqa: BLE001
+                        payload["previous"] = {
+                            "date": None,
+                            "error": "前一日对比数据暂时不可用",
+                            "buy": {"count": 0, "candidate_count": 0, "items": []},
+                            "sell": {"count": 0, "candidate_count": 0, "items": []},
+                        }
                     payload["scope_as_of"] = scope["as_of"]
                     payload["window_start"] = scope["window_start"]
                     payload["window_end"] = scope["window_end"]
@@ -617,7 +681,25 @@ def make_handler(ctx: AppContext) -> type[BaseHTTPRequestHandler]:
                 match = re.fullmatch(r"/api/seats/([^/]+)", path)
                 if match:
                     alias = urllib.parse.unquote(match.group(1)).strip()
-                    self._json(analytics.get_seat_detail(conn, alias, as_of=as_of, window_days=window))
+                    payload = analytics.get_seat_detail(
+                        conn, alias, as_of=as_of, window_days=window
+                    )
+                    positions = payload.get("positions") or []
+                    codes = [p.get("code") for p in positions if p.get("code")]
+                    if codes:
+                        try:
+                            live_quotes = quotes.fetch_quotes(codes)
+                        except Exception:  # noqa: BLE001
+                            live_quotes = {}
+                        for position in positions:
+                            quote = live_quotes.get(position.get("code"))
+                            if not quote:
+                                continue
+                            position["live_price"] = quote.get("price")
+                            position["live_change_pct"] = quote.get("change_pct")
+                            position["live_timestamp"] = quote.get("timestamp")
+                            position["live_is_stale"] = quote.get("is_stale")
+                    self._json(payload)
                     return
                 if path == "/api/records":
                     limit = _int_param(query, "limit", 40, 1, 100)

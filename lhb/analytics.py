@@ -1214,6 +1214,9 @@ def get_stock_detail(
             if e["code"] == code and e["seat_key"] == position["seat_key"]
         ]
         p_events.sort(key=lambda e: e["trade_date"])
+        p["curve"] = _build_cost_curve(
+            p_events, price_series, data.as_of, data.window_start
+        )
         p["events"] = [
             {
                 "trade_date": e["trade_date"],
@@ -1224,11 +1227,8 @@ def get_stock_detail(
                 "change_rate": _num(e.get("change_rate")),
                 "reason": e.get("reason"),
             }
-            for e in p_events
+            for e in reversed(p_events)
         ]
-        p["curve"] = _build_cost_curve(
-            p_events, price_series, data.as_of, data.window_start
-        )
         position_details.append(p)
     position_details.sort(key=lambda p: _num(p.get("activity")), reverse=True)
 
@@ -1382,6 +1382,8 @@ def get_seat_detail(
             }
             for e in p_events
         ]
+        p["latest_event"] = p["events"][-1] if p["events"] else None
+        p["change_pct"] = data.latest_change.get(position["code"])
         positions.append(p)
     positions.sort(
         key=lambda p: (

@@ -44,7 +44,7 @@ quotes / technical / fundflow / intraday / trade_signals
 | `lhb/intraday_market.py` | 热门股范围的盘口异动；`build_anomalies` |
 | `lhb/holdings_alerts.py` | 持仓范围的盘口异动与优先级；`build_holding_alerts` |
 | `lhb/stock_intelligence.py` | 持仓概念、F10 主营业务/竞争力和巨潮公告；`build_holdings_intelligence`、`build_stock_intelligence` |
-| `lhb/trade_signals.py` | 规则化盘中买卖提示；`build_signals`、`evaluate_position` |
+| `lhb/trade_signals.py` | 规则化盘中买卖提示；`build_signals`、`build_previous_signals`（前一日日K近似回放，10 分钟缓存）、`evaluate_position` |
 | `lhb/portfolio.py` | 本机持仓读写与分析；`analyze_holdings`、`upsert_many` |
 | `lhb/holdings_ocr.py` | Windows OCR、持仓布局解析、名称反查代码；`recognize_image`、`parse_ocr_payload` |
 | `lhb/duizi.py` | “对子顶”形态提示；`analyze_quote` |
@@ -91,9 +91,9 @@ GET：
 | `/api/stocks/{code}/extra` | 资金流、技术分析、分时、龙虎榜日聚合 |
 | `/api/stocks/{code}/probability` | 实时概率 worker 输出 |
 | `/api/quote/{code}` | 实时行情与对子顶提示 |
-| `/api/seats`、`/api/seats/{alias}` | 席位列表与详情 |
+| `/api/seats`、`/api/seats/{alias}` | 席位列表与详情；详情中每条持仓组合附 `latest_event`、`change_pct`，并由 `web.py` 批量附加 `live_price` / `live_change_pct` 实时行情 |
 | `/api/records`、`/api/status` | 记录、同步日志与后台同步状态 |
-| `/api/intraday-anomalies`、`/api/trade-signals` | 盘口异动、买卖提示 |
+| `/api/intraday-anomalies`、`/api/trade-signals` | 盘口异动、买卖提示（含 `previous` 前一日对比） |
 | `/api/holdings` | 持仓分析 |
 | `/api/holdings/intraday-alerts` | 当前持仓的盘中重点异动与优先级 |
 | `/api/holdings/intelligence` | 当前持仓的概念分类与最新官方公告 |
@@ -142,7 +142,7 @@ LAN 模式通过 `X-Access-Token`、`lhb_token` Cookie 或 `?token=` 鉴权；`L
 
 ## 稳定约束
 
-- OCR 仅支持 Windows 10/11 的 `Windows.Media.Ocr`；无代码名称布局依赖腾讯 smartbox，东财基金搜索兜底。
+- OCR 仅支持 Windows 10/11 的 `Windows.Media.Ocr`；无代码名称布局依赖腾讯 smartbox，东财基金搜索兜底；仅显示“市值 + 证券代码”的券商持仓概览页（如长江证券）走 `market_value` 布局，数量按市值÷现价估算，成本价留空由用户填写。
 - `technical.fetch_technical` 返回最多 90 根前复权日K；优先新鲜本地缓存，再远程数据，最后过期本地缓存。
 - 持仓与配对码只存在本机，不应进入测试数据或 Git。
 - `web/app.js` 存在少量旧绘图死代码；清理前必须用 `rg` 确认无引用。

@@ -132,7 +132,7 @@ def _opt_float(value: Any) -> float | None:
     return number if math.isfinite(number) else None
 
 
-def _word_rows(lines: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def _payload_words(lines: list[dict[str, Any]]) -> list[dict[str, Any]]:
     words: list[dict[str, Any]] = []
     for line in lines:
         for word in line.get("words") or []:
@@ -160,6 +160,11 @@ def _word_rows(lines: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 }
             )
     words.sort(key=lambda item: (item["cy"], item["x"]))
+    return words
+
+
+def _word_rows(lines: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    words = _payload_words(lines)
     rows: list[dict[str, Any]] = []
     for word in words:
         if rows:
@@ -508,6 +513,125 @@ def _parse_name_layout(
     }
 
 
+def _parse_market_value_layout(
+    lines: list[dict[str, Any]],
+    header_ranges: dict[str, list[tuple[float, float]]],
+    header_bottom: float,
+    payload: dict[str, Any],
+) -> dict[str, Any] | None:
+    """Handle condensed brokerage lists that show code + market value only.
+
+    Some apps (e.g. 长江证券) render each holding as a stacked block: the stock
+    name above, the 6-digit code on the right, and the market value below. There
+    is no quantity or cost column, so quantity is estimated later from the live
+    quote and cost is left for the user to fill in.
+    """
+    stock_ranges = header_ranges.get("stock") or []
+    value_ranges = header_ranges.get("market_value") or []
+    if not stock_ranges or not value_ranges:
+        return None
+    stock_left = min(left for left, _right in stock_ranges)
+    stock_right = max(right for _left, right in stock_ranges)
+    words = _payload_words(lines)
+    anchors: list[tuple[str, dict[str, Any]]] = []
+    for word in words:
+        if word["cy"] <= header_bottom:
+            continue
+        found = _find_code([word])
+        if not found:
+            continue
+        tolerance = max(60.0, word["height"] * 3.0)
+        if not any(left - tolerance <= word["cx"] <= right + tolerance for left, right in stock_ranges):
+            continue
+        anchors.append((found["code"], word))
+    anchors.sort(key=lambda item: item[1]["cy"])
+    candidates: list[dict[str, Any]] = []
+    seen_codes: set[str] = set()
+    for code, code_word in anchors:
+        if code in seen_codes:
+            continue
+        height = max(code_word["height"], 12.0)
+        cy = code_word["cy"]
+        left_limit = min(stock_left, code_word["x"])
+        name_words = [
+            word
+            for word in words
+            if word["x"] + word["width"] <= left_limit
+            and cy - 1.6 * height <= word["cy"] <= cy + 0.3 * height
+            and re.search(r"[\u4e00-\u9fffA-Za-z]", word["text"])
+        ]
+        name_words.sort(key=lambda item: item["x"])
+        clusters: list[list[dict[str, Any]]] = []
+        current: list[dict[str, Any]] = []
+        right_edge: float | None = None
+        for word in name_words:
+            if current and right_edge is not None and word["x"] - right_edge > 2.5 * height:
+                clusters.append(current)
+                current = []
+                right_edge = None
+            current.append(word)
+            right_edge = max(right_edge or 0.0, word["x"] + word["width"])
+        if current:
+            clusters.append(current)
+        name = ""
+        best_score = 0
+        for cluster in clusters:
+            text = "".join(item["text"] for item in cluster).strip()
+            score = sum(1 for char in text if re.match(r"[\u4e00-\u9fff]", char))
+            if score > best_score:
+                name = text
+                best_score = score
+        if not name or best_score < 2:
+            continue
+        value_words = [
+            word
+            for word in words
+            if word["x"] + word["width"] <= left_limit
+            and cy + 0.15 * height <= word["cy"] <= cy + 2.2 * height
+            and _is_number_word(word["text"])
+        ]
+        tokens = _numeric_tokens(value_words, height)
+        value_token, _from_header = _choose_token(
+            tokens,
+            "market_value",
+            header_ranges,
+            exclude=set(),
+            accept=lambda token: token["value"] > 0,
+            distance_limit=max(80.0, height * 8.0),
+        )
+        if value_token is None:
+            continue
+        market_value = round(float(value_token["value"]), 4)
+        if market_value <= 0:
+            continue
+        seen_codes.add(code)
+        candidates.append(
+            {
+                "code": code,
+                "name": name,
+                "ocr_name": name,
+                "quantity": None,
+                "cost": None,
+                "current_price": None,
+                "market_value": market_value,
+                "quantity_source": None,
+                "cost_source": None,
+                "raw_text": f"{name} {code} {market_value:.2f}",
+            }
+        )
+        if len(candidates) >= MAX_CANDIDATES:
+            break
+    return {
+        "language": payload.get("language") or "",
+        "width": payload.get("width"),
+        "height": payload.get("height"),
+        "lines": [str(line.get("text") or "") for line in lines if line.get("text")],
+        "candidates": candidates,
+        "header_fields": sorted(header_ranges),
+        "layout": "market_value",
+    }
+
+
 def parse_ocr_payload(payload: dict[str, Any]) -> dict[str, Any]:
     """Parse Windows OCR word boxes into editable holdings candidates."""
     lines = payload.get("lines") if isinstance(payload.get("lines"), list) else []
@@ -536,6 +660,19 @@ def parse_ocr_payload(payload: dict[str, Any]) -> dict[str, Any]:
     for _row, mapped in header_rows:
         for cell, field in mapped:
             header_ranges.setdefault(field, []).append((cell["x0"], cell["x1"]))
+    if (
+        header_ranges.get("stock")
+        and header_ranges.get("market_value")
+        and not header_ranges.get("quantity")
+        and not header_ranges.get("cost")
+    ):
+        header_bottom = max(
+            (row["cy"] + row["height"] / 2.0 for row, _mapped in header_rows),
+            default=0.0,
+        )
+        condensed = _parse_market_value_layout(lines, header_ranges, header_bottom, payload)
+        if condensed is not None:
+            return condensed
 
     candidates: list[dict[str, Any]] = []
     seen_codes: set[str] = set()
@@ -774,6 +911,19 @@ def _resolve_candidate_names(candidates: list[dict[str, Any]]) -> int:
     return unresolved
 
 
+def _estimate_quantity(market_value: float, price: float | None) -> int | None:
+    """Estimate share count from market value and the latest quote price."""
+    if price is None or price <= 0 or market_value <= 0:
+        return None
+    raw = market_value / price
+    if raw <= 0:
+        return None
+    lot = round(raw / 100.0) * 100
+    if lot > 0 and abs(raw - lot) / raw <= 0.08:
+        return int(lot)
+    return max(1, int(round(raw)))
+
+
 def _find_powershell() -> str:
     found = shutil.which("powershell.exe")
     if found:
@@ -851,7 +1001,7 @@ def recognize_image(image_bytes: bytes) -> dict[str, Any]:
         if language and not language.lower().startswith("zh"):
             parser["warnings"].append("系统 OCR 未安装中文识别语言，中文名称可能无法识别。")
         candidates = parser.get("candidates") or []
-        if parser.get("layout") == "name" and candidates:
+        if parser.get("layout") in ("name", "market_value") and candidates:
             unresolved = _resolve_candidate_names(candidates)
             if unresolved:
                 parser["warnings"].append(
@@ -868,6 +1018,20 @@ def recognize_image(image_bytes: bytes) -> dict[str, Any]:
                 if quote:
                     item["name"] = str(quote.get("name") or item.get("name") or "")
                     item["current_price"] = quote.get("price")
+        for item in candidates:
+            if item.get("market_value") is None or item.get("quantity") is not None:
+                continue
+            estimated = _estimate_quantity(
+                float(item["market_value"]),
+                _opt_float(item.get("current_price")),
+            )
+            if estimated:
+                item["quantity"] = estimated
+                item["quantity_source"] = "market_value"
+        if parser.get("layout") == "market_value":
+            parser["warnings"].append(
+                "截图只显示市值和证券代码，持仓数量已按“市值÷现价”估算，成本价请手动填写。"
+            )
         missing = sum(1 for item in candidates if not item.get("code"))
         if missing:
             parser["warnings"].append(f"有 {missing} 行缺少股票代码，需要在核对表里补齐。")

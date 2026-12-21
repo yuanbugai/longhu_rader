@@ -17,9 +17,10 @@
 | 全市场盘口异动与通知 | `intraday_market.py`：`build_anomalies` | `renderIntradayMarketPanelHtml`、`fetchIntradayMarket`、`processIntradayAlerts`、`showSystemNotification` | `test_intraday_market.py` |
 | 持仓重点异动通知 | `holdings_alerts.py`：`build_holding_alerts`；`/api/holdings/intraday-alerts` | `renderHoldingAlertsPanel`、`processHoldingAlerts`、`showHoldingAlert` | `test_holdings_alerts.py` |
 | 概念与官方公告（持仓/详情） | `stock_intelligence.py`：`build_holdings_intelligence`、`build_stock_intelligence`；`/api/holdings/intelligence`、`/api/stocks/{code}/intelligence` | `renderHoldingIntelligenceRow`、`renderStockDetailIntelligenceSlot`、`startStockDetailIntelligence`、`openStockIntelligence`、`renderStockIntelligenceModal` | `test_stock_intelligence.py` |
-| 盘中买卖提示 | `trade_signals.py`：`build_signals`、`evaluate_position` | `renderTradeSignalPanelHtml`、`fetchTradeSignals` | `test_trade_signals.py` |
+| 盘中买卖提示（含前一日对比） | `trade_signals.py`：`build_signals`、`build_previous_signals`、`evaluate_position`；`web.py`：`_price_bars_for_codes` | `renderTradeSignalPanelHtml`、`renderTradeSignalWindow`、`renderTradeSignalPrevious`、`fetchTradeSignals` | `test_trade_signals.py` |
+| 游资席位列表与详情 | `analytics.py`：`get_seats`、`get_seat_detail`（`latest_event`、`change_pct`）；`web.py`：`/api/seats/{alias}` 附加实时行情 | `renderSeatsView`、`renderSeatDrawerHtml`、`sortSeatPositions`、`renderDrawer`（全屏 `drawer-seat`） | `test_seat_detail.py`；浏览器冒烟 |
 | 我的持仓 CRUD 与分析 | `portfolio.py`：`analyze_holdings`、`upsert_holding`、`upsert_many`、`delete_holding` | `renderHoldingsView`、`renderHoldingEditor`、`submitHoldingForm` | `test_portfolio.py` |
-| 持仓截图 OCR 与批量导入 | `holdings_ocr.py`：`recognize_image`、`parse_ocr_payload`、`_parse_name_layout`、`_resolve_candidate_names` | `openHoldingImport`、`startHoldingImport`、`syncHoldingImport`、`renderHoldingImportModal` | `test_holdings_ocr.py` |
+| 持仓截图 OCR 与批量导入 | `holdings_ocr.py`：`recognize_image`、`parse_ocr_payload`、`_parse_name_layout`、`_parse_market_value_layout`、`_estimate_quantity`、`_resolve_candidate_names` | `openHoldingImport`、`startHoldingImport`、`syncHoldingImport`、`renderHoldingImportModal` | `test_holdings_ocr.py` |
 | 实时行情、代码市场判断 | `quotes.py`：`market_prefix`、`fetch_quote`、`fetch_quotes` | `fetchStockQuote`、个股摘要与轮询 | `test_quotes.py` |
 | 实时涨跌概率 | `research/probability/live_worker.py`；`web.py`：`_live_probability_payload` | `startLiveProbabilityPolling`、`fetchLiveProbability`、`renderLiveProbability` | `test_live_probability.py` |
 | LAN 配对与鉴权 | `lan.py`；`web.py`：`make_handler`、`AppContext` | 配对页与 `api()` 的 token 处理 | `test_lan_auth.py` |
