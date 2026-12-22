@@ -46,6 +46,81 @@ class PortfolioTests(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
+    def test_name_only_holding_is_supported(self):
+        created = portfolio.upsert_holding("002583", name="海能达")
+        self.assertTrue(created["created"])
+        stored = portfolio.list_holdings()[0]
+        self.assertEqual(stored["code"], "002583")
+        self.assertEqual(stored["name"], "海能达")
+        self.assertIsNone(stored["quantity"])
+        self.assertIsNone(stored["cost"])
+        quote_map = {
+            "002583": quote_for(
+                "002583",
+                name="海能达",
+                price=11.28,
+                prev_close=10.25,
+                high=11.28,
+                average=11.0,
+                change_pct=10.05,
+                amount=185_000_000,
+            )
+        }
+        with patch.object(portfolio.quotes, "fetch_quotes", return_value=quote_map):
+            with patch.object(portfolio.fundflow, "fetch_intraday_fund_flow", return_value={"main_net": 20_000_000}):
+                with patch.object(portfolio.technical, "fetch_technical", return_value=None):
+                    payload = portfolio.analyze_holdings()
+        item = payload["items"][0]
+        self.assertEqual(item["name"], "海能达")
+        self.assertIsNone(item["quantity"])
+        self.assertIsNone(item["market_value"])
+        self.assertIsNone(item["pnl"])
+        self.assertIn("review", item)
+
+    def test_technical_summary_exposes_five_and_ten_day_averages(self):
+        summary = portfolio._technical_summary(
+            {
+                "macd": {},
+                "moving_averages": [
+                    {"period": 5, "value": 10.2, "position": "above"},
+                    {"period": 10, "value": 10.5, "position": "below"},
+                    {"period": 20, "value": 10.8, "position": "below"},
+                ],
+            }
+        )
+        self.assertEqual(
+            summary["moving_averages"],
+            [
+                {"period": 5, "value": 10.2, "position": "above"},
+                {"period": 10, "value": 10.5, "position": "below"},
+            ],
+        )
+
+    def test_search_stocks_parses_tencent_stock_results(self):
+        response = (
+            'v_hint="sz~002583~\\u6d77\\u80fd\\u8fbe~hnd~GP-A^'
+            'jj~002583~\\u6df1\\u8bc1\\u7ea2\\u5229~szh~JJ"'
+        )
+        class FakeResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def read(self):
+                return response.encode("ascii")
+
+        with patch("lhb.portfolio.urllib.request.urlopen", return_value=FakeResponse()):
+            result = portfolio.search_stocks("海能达")
+        self.assertEqual(result["items"], [{
+            "code": "002583",
+            "name": "海能达",
+            "market": "sz",
+            "type": "GP-A",
+            "pinyin": "hnd",
+        }])
+
     def test_add_edit_delete_and_validation(self):
         self.assertEqual(portfolio.list_holdings(), [])
         created = portfolio.upsert_holding("300001", 1000, 10.5)
@@ -95,9 +170,29 @@ class PortfolioTests(unittest.TestCase):
         def fake_flow(code, *, quote=None):
             return {"main_net": flows[code]}
 
+        def fake_technical(code, *, name=""):
+            if code == "300001":
+                return {
+                    "as_of": "2026-12-17",
+                    "ma_alignment": "多头排列",
+                    "macd": {"signal": "金叉", "signal_key": "buy", "hist": 0.12},
+                    "moving_averages": [
+                        {"period": 20, "value": 10.2, "position": "above", "distance_pct": 7.8}
+                    ],
+                }
+            return {
+                "as_of": "2026-12-17",
+                "ma_alignment": "空头排列",
+                "macd": {"signal": "死叉", "signal_key": "sell", "hist": -0.08},
+                "moving_averages": [
+                    {"period": 20, "value": 11.5, "position": "below", "distance_pct": -10.4}
+                ],
+            }
+
         with patch.object(portfolio.quotes, "fetch_quotes", return_value=quote_map):
             with patch.object(portfolio.fundflow, "fetch_intraday_fund_flow", side_effect=fake_flow):
-                payload = portfolio.analyze_holdings()
+                with patch.object(portfolio.technical, "fetch_technical", side_effect=fake_technical):
+                    payload = portfolio.analyze_holdings()
 
         summary = payload["summary"]
         self.assertEqual(summary["count"], 2)
@@ -111,7 +206,52 @@ class PortfolioTests(unittest.TestCase):
         by_code = {item["code"]: item for item in payload["items"]}
         self.assertEqual(by_code["300001"]["signal"], "buy")
         self.assertEqual(by_code["300002"]["signal"], "sell")
+        self.assertEqual(by_code["300001"]["review"]["key"], "hold")
+        self.assertEqual(by_code["300002"]["review"]["key"], "exit")
+        self.assertEqual(summary["review_counts"], {"hold": 1, "watch": 0, "caution": 0, "exit": 1})
+        self.assertIn("300001", by_code)
         self.assertAlmostEqual(by_code["300001"]["weight_pct"], 11000 / 21300 * 100, places=2)
+
+    def test_can_store_holding_without_cost(self):
+        created = portfolio.upsert_holding("300003", 500)
+        self.assertTrue(created["created"])
+        self.assertIsNone(portfolio.list_holdings()[0]["cost"])
+        quote_map = {
+            "300003": quote_for(
+                "300003",
+                name="无成本持仓",
+                price=10.0,
+                prev_close=9.8,
+                high=10.1,
+                average=9.9,
+                change_pct=2.04,
+                amount=50_000_000,
+            )
+        }
+        with patch.object(portfolio.quotes, "fetch_quotes", return_value=quote_map):
+            with patch.object(
+                portfolio.fundflow,
+                "fetch_intraday_fund_flow",
+                return_value={"main_net": 1_000_000},
+            ):
+                with patch.object(
+                    portfolio.technical,
+                    "fetch_technical",
+                    return_value={
+                        "as_of": "2026-12-17",
+                        "ma_alignment": "均线交织",
+                        "macd": {"signal": "偏多", "signal_key": "watch", "hist": 0.01},
+                        "moving_averages": [
+                            {"period": 20, "value": 9.8, "position": "above", "distance_pct": 2.0}
+                        ],
+                    },
+                ):
+                    payload = portfolio.analyze_holdings()
+        item = payload["items"][0]
+        self.assertIsNone(item["cost"])
+        self.assertIsNone(item["pnl"])
+        self.assertEqual(item["market_value"], 5000.0)
+        self.assertIn("review", item)
 
     def test_missing_quote_falls_back_to_cost(self):
         portfolio.upsert_holding("300001", 100, 12.0)

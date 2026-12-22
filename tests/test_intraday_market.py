@@ -86,6 +86,36 @@ class IntradayMarketTests(unittest.TestCase):
         self.assertEqual(len(first["tags"]), 2)
         self.assertEqual({tag["type_code"] for tag in first["tags"]}, {"8201", "4"})
 
+    def test_market_broadcast_can_exclude_st_and_chinext(self):
+        events = [
+            {
+                "code": code,
+                "name": name,
+                "type_code": "8201",
+                "label": "火箭发射",
+                "tone": "up",
+                "time": "10:00",
+                "time_seconds": 36000,
+                "tm": "100000",
+            }
+            for code, name in (
+                ("002467", "二六三"),
+                ("300001", "创业板股票"),
+                ("600001", "*ST测试"),
+                ("600002", "S*ST测试"),
+            )
+        ]
+        fake = {"events": events, "errors": [], "generated_at": "2026-12-17T10:00:00+08:00"}
+        names = {event["code"]: event["name"] for event in events}
+        with patch.object(intraday_market, "_load_events", return_value=fake):
+            payload = intraday_market.build_anomalies(
+                set(names), names, exclude_st=True, exclude_chinext=True
+            )
+        self.assertEqual(payload["universe"], 1)
+        self.assertEqual([item["code"] for item in payload["items"]], ["002467"])
+        self.assertIn("ST、*ST", payload["criteria"])
+        self.assertIn("创业板", payload["criteria"])
+
     def test_empty_scope_does_not_use_feed(self):
         payload = intraday_market.build_anomalies(set())
         self.assertEqual(payload["total"], 0)

@@ -8,6 +8,7 @@
     { id: "stocks", label: "热门股" },
     { id: "seats", label: "游资席位" },
     { id: "holdings", label: "我的持仓" },
+    { id: "limit-up", label: "打板" },
     { id: "records", label: "每日记录" },
     { id: "method", label: "方法说明" },
   ];
@@ -294,7 +295,11 @@
     overview: null,
     seats: null,
     records: null,
-    loaded: { stocks: false, holdings: false, seats: false, records: false, method: false },
+    limitUp: null,
+    limitUpTab: "auction",
+    limitUpDate: "",
+    limitUpLoading: false,
+    loaded: { stocks: false, holdings: false, seats: false, records: false, "limit-up": false, method: false },
     viewLoading: false,
     viewError: null,
     loadToken: 0,
@@ -324,6 +329,12 @@
     anomalyBaselineFingerprint: "",
     anomalyBaselineTotal: 0,
     anomalyAlertSeq: 0,
+    marketStatus: null,
+    marketStatusTimer: null,
+    marketStatusToken: 0,
+    marketStatusStarted: false,
+    marketAnomalyBaseline: null,
+    marketAnomalyDismissed: {},
     signalTimer: null,
     signalToken: 0,
     signalStarted: false,
@@ -342,6 +353,8 @@
     holdingAlertBaseline: null,
     holdingAlertBaselineFingerprint: "",
     holdingAlertBaselineTotal: 0,
+    holdingMaBaseline: null,
+    holdingMaFingerprint: "",
     holdingIntelligence: null,
     holdingIntelligenceTimer: null,
     holdingIntelligenceToken: 0,
@@ -357,6 +370,9 @@
     holdingImportSaving: false,
     holdingEditor: null,
     holdingSaving: false,
+    holdingSearchTimer: null,
+    holdingSearchToken: 0,
+    limitUpTimer: null,
     notificationPermission:
       typeof window.Notification !== "undefined" && window.isSecureContext !== false
         ? window.Notification.permission
@@ -778,9 +794,21 @@
     if (state.holdingEditor && !state.holdingSaving) closeHoldingEditor();
     if (state.holdingImport && !state.holdingImportSaving) closeHoldingImport();
     if (route.view !== "stocks") stopTradeSignalPolling();
+    if (route.view !== "stocks") {
+      state.marketStatusStarted = false;
+      if (state.marketStatusTimer) clearTimeout(state.marketStatusTimer);
+      state.marketStatusTimer = null;
+      state.marketStatusToken += 1;
+    }
+    if (route.view !== "limit-up" && state.limitUpTimer) {
+      clearTimeout(state.limitUpTimer);
+      state.limitUpTimer = null;
+    }
     if (route.view !== "holdings") {
       stopHoldingsPolling();
       stopHoldingAlertPolling();
+      state.holdingMaBaseline = null;
+      state.holdingMaFingerprint = "";
       clearHoldingAlerts();
     }
     state.view = route.view;
@@ -797,10 +825,12 @@
       } else {
         await loadCurrentView();
       }
+      if (route.view === "stocks") startMarketStatusPolling();
     } else if (route.drawer && !state.loaded[route.view] && !state.viewLoading) {
       await loadCurrentView();
     } else {
       renderTopbar(true);
+      if (route.view === "stocks") startMarketStatusPolling();
     }
     if (route.drawer) {
       const already = state.drawer && state.drawer.type === route.drawer.type && state.drawer.id === route.drawer.id;
@@ -829,6 +859,7 @@
 
   function renderHoldingAlertsIfVisible() {
     if (state.view === "holdings") renderHoldingAlertsPanel();
+    else if (state.view === "limit-up") renderLimitUpView();
   }
 
   function syncNotificationPermission() {
@@ -905,6 +936,83 @@
      顶栏 / 页脚 / 视图框架
      ------------------------------------------------------------------------ */
 
+  function renderMarketStatusModal(status, anomalies, previousStatus) {
+    const root = byId("market-alert-root");
+    if (!root) return;
+    const items = Array.isArray(status.items) ? status.items : [];
+    const anomalyHtml = anomalies.map((item) => `<div class="market-alert-row is-${attr(item.tone)}"><span class="market-alert-mark">${item.tone === "down" ? "↓" : "↑"}</span><span><b>${esc(item.name)}</b><small>${esc(item.label)}</small></span><strong class="${trendClass(item.change_pct)}">${fmtPct(item.change_pct)}</strong></div>`).join("");
+    const indexHtml = items.map((item) => `<div class="market-alert-index"><span>${esc(item.name)}</span><b class="${trendClass(item.change_pct)}">${fmtPrice(item.price)} <em>${fmtPct(item.change_pct)}</em></b></div>`).join("");
+    const shift = previousStatus && previousStatus.key !== status.status.key
+      ? `<p class="market-alert-shift">大盘状态变化：${esc(previousStatus.label)} → <b>${esc(status.status.label)}</b></p>`
+      : "";
+    root.innerHTML = `<div class="market-alert-overlay" data-action="close-market-alert" role="presentation"><section class="market-alert-modal" role="dialog" aria-modal="true" aria-labelledby="market-alert-title" data-market-alert-card><button class="market-alert-close" type="button" data-action="close-market-alert" aria-label="关闭提醒">×</button><div class="market-alert-kicker">MARKET STATUS ALERT · ${esc(fmtTimestamp(status.generated_at))}</div><h2 id="market-alert-title">${esc(status.status.label)}</h2>${shift}<div class="market-alert-list">${anomalyHtml || `<p class="market-alert-shift">大盘状态发生变化，请留意市场风险与波动。</p>`}</div><div class="market-alert-indices">${indexHtml}</div><p class="market-alert-disclaimer">${esc(status.disclaimer || "大盘状态仅作行情观察，不构成投资建议。")}</p><button class="btn btn-primary market-alert-confirm" type="button" data-action="close-market-alert">我知道了</button></section></div>`;
+  }
+
+  function closeMarketAlert() {
+    const root = byId("market-alert-root");
+    if (root && root.querySelector("[data-market-alert-card]")) root.innerHTML = "";
+  }
+
+  function dismissMarketAlert() {
+    const baseline = state.marketAnomalyBaseline;
+    if (baseline && baseline.anomalies) {
+      for (const key of baseline.anomalies.keys()) state.marketAnomalyDismissed[key] = true;
+    }
+    closeMarketAlert();
+  }
+
+  function processMarketStatus(status) {
+    if (!status || !status.status) return;
+    const previous = state.marketAnomalyBaseline;
+    const currentAnomalies = new Map((status.anomalies || []).map((item) => [item.key, item]));
+    for (const key of Object.keys(state.marketAnomalyDismissed)) {
+      if (!currentAnomalies.has(key)) delete state.marketAnomalyDismissed[key];
+    }
+    if (!previous) {
+      state.marketAnomalyBaseline = { status: status.status, anomalies: currentAnomalies };
+      return;
+    }
+    const newAnomalies = Array.from(currentAnomalies.entries())
+      .filter(([key, item]) => (!previous.anomalies.has(key) || previous.anomalies.get(key).label !== item.label) && !state.marketAnomalyDismissed[key])
+      .map(([, item]) => item);
+    const statusChanged = previous.status.key !== status.status.key;
+    if (newAnomalies.length || statusChanged) renderMarketStatusModal(status, newAnomalies, statusChanged ? previous.status : null);
+    state.marketAnomalyBaseline = { status: status.status, anomalies: currentAnomalies };
+  }
+
+  function stopMarketStatusPolling() {
+    if (state.marketStatusTimer) clearTimeout(state.marketStatusTimer);
+    state.marketStatusTimer = null;
+    state.marketStatusStarted = false;
+    state.marketStatusToken += 1;
+  }
+
+  async function fetchMarketStatus(token) {
+    try {
+      const status = await api("/api/market-status");
+      if (token !== state.marketStatusToken) return;
+      state.marketStatus = status;
+      processMarketStatus(status);
+      state.topbarStamp = null;
+      renderTopbar(true);
+    } catch (_err) {
+      if (token === state.marketStatusToken && !state.marketStatus) {
+        state.marketStatus = { status: { key: "unknown", label: "指数数据暂不可用" }, items: [], anomalies: [], disclaimer: "行情接口暂不可用，页面稍后自动重试。" };
+        renderTopbar(true);
+      }
+    }
+    if (token === state.marketStatusToken) {
+      state.marketStatusTimer = setTimeout(() => fetchMarketStatus(token), 15000);
+    }
+  }
+
+  function startMarketStatusPolling() {
+    if (state.marketStatusStarted) return;
+    state.marketStatusStarted = true;
+    const token = ++state.marketStatusToken;
+    fetchMarketStatus(token);
+  }
+
   function renderTopbar(force = false) {
     const meta = state.meta;
     const sync = state.sync || {};
@@ -920,6 +1028,8 @@
       state.isLocalClient,
       state.lanInfoAvailable,
       state.notificationPermission,
+      state.marketStatus && state.marketStatus.generated_at,
+      state.marketStatus && state.marketStatus.status && state.marketStatus.status.key,
     ]);
     if (!force && stamp === state.topbarStamp) return;
     state.topbarStamp = stamp;
@@ -949,6 +1059,10 @@
         </button>`
       : "";
     const notificationButton = notificationControlHtml();
+    const market = state.marketStatus;
+    const marketStatus = market && market.status ? market.status : { key: "loading", label: "读取大盘…" };
+    const marketItems = Array.isArray(market && market.items) ? market.items : [];
+    const marketChip = marketItems.map((item) => `<span class="market-index-chip ${trendClass(item.change_pct)}"><b>${esc(item.name)}</b><strong>${fmtPct(item.change_pct)}</strong></span>`).join("");
     byId("topbar").innerHTML = `
       <div class="topbar-inner">
         <a class="brand" href="#/stocks" aria-label="龙虎雷达首页">
@@ -965,6 +1079,10 @@
             <span class="data-chip-label">${running ? "同步中" : "数据日"}</span>
             <strong class="data-chip-value">${esc(chipValue)}</strong>
           </span>
+          <div class="market-status-chip is-${attr(marketStatus.key)}" title="${attr(market ? market.disclaimer : "正在获取指数行情")}">
+            <span class="market-status-dot"></span><b>大盘</b><strong>${esc(marketStatus.label)}</strong>${marketChip}
+            ${market && market.partial ? '<span class="market-status-partial">部分指数</span>' : ""}
+          </div>
           ${phoneButton}
           ${notificationButton}
           <label class="window-control" title="切换回看窗口">
@@ -1072,11 +1190,30 @@
     }
   }
 
+  function startLimitUpPolling() {
+    if (state.limitUpTimer) clearTimeout(state.limitUpTimer);
+    if (state.view !== "limit-up") return;
+    state.limitUpTimer = setTimeout(async () => {
+      state.limitUpTimer = null;
+      if (state.view !== "limit-up") return;
+      try {
+        const dateQuery = state.limitUpDate ? `?date=${encodeURIComponent(state.limitUpDate)}` : "";
+        state.limitUp = await api(`/api/limit-up${dateQuery}`);
+        renderLimitUpView();
+      } catch (_err) {
+        /* keep the last board visible and try again */
+      }
+      startLimitUpPolling();
+    }, 15000);
+  }
+
   async function loadCurrentView() {
     const token = ++state.loadToken;
     const view = state.view;
     stopHoldingsPolling();
     stopHoldingAlertPolling();
+    if (state.limitUpTimer) clearTimeout(state.limitUpTimer);
+    state.limitUpTimer = null;
     resetHoldingsIntelligence();
     state.viewLoading = true;
     state.viewError = null;
@@ -1087,6 +1224,9 @@
         payload = await api(`/api/overview?window=${state.windowDays}`);
       } else if (view === "holdings") {
         payload = await api("/api/holdings");
+      } else if (view === "limit-up") {
+        const dateQuery = state.limitUpDate ? `?date=${encodeURIComponent(state.limitUpDate)}` : "";
+        payload = await api(`/api/limit-up${dateQuery}`);
       } else if (view === "seats") {
         payload = await api(`/api/seats?window=${state.windowDays}`);
       } else if (view === "records") {
@@ -1095,6 +1235,7 @@
       if (token !== state.loadToken) return;
       if (view === "stocks") state.overview = payload;
       if (view === "holdings") state.holdings = payload;
+      if (view === "limit-up") state.limitUp = payload;
       if (view === "seats") state.seats = payload;
       if (view === "records") state.records = payload;
       state.loaded[view] = true;
@@ -1111,6 +1252,8 @@
       startHoldingsPolling();
       startHoldingAlertPolling();
       startHoldingsIntelligence();
+    } else if (view === "limit-up" && token === state.loadToken && state.view === "limit-up") {
+      startLimitUpPolling();
     }
   }
 
@@ -1129,6 +1272,8 @@
       renderDashboard();
     } else if (state.view === "holdings") {
       renderHoldingsView();
+    } else if (state.view === "limit-up") {
+      renderLimitUpView();
     } else if (state.view === "seats") {
       renderSeatsView();
     } else if (state.view === "records") {
@@ -2566,6 +2711,58 @@
     return `${sessionDate}|${codes.join(",")}`;
   }
 
+  function holdingAlertForCode(code) {
+    const items =
+      state.holdingAlertData && Array.isArray(state.holdingAlertData.items)
+        ? state.holdingAlertData.items
+        : [];
+    return items.find((item) => String(item.code || "") === String(code || "")) || null;
+  }
+
+  function renderHoldingRowAlertHtml(code) {
+    const item = holdingAlertForCode(code);
+    if (!item) {
+      if (state.holdingAlertError && state.holdingAlertData) {
+        return `<span class="holding-row-alert-empty is-warn">本次刷新失败</span>`;
+      }
+      if (state.holdingAlertLoading && !state.holdingAlertData) {
+        return `<span class="holding-row-alert-empty">正在监听…</span>`;
+      }
+      if (state.holdingAlertData) {
+        return `<span class="holding-row-alert-empty">暂无重点异动</span>`;
+      }
+      return `<span class="holding-row-alert-empty">等待监听</span>`;
+    }
+    const high = item.priority === "high";
+    const directionClass =
+      item.direction === "risk"
+        ? "is-risk"
+        : item.direction === "opportunity"
+          ? "is-opportunity"
+          : "is-watch";
+    const tags = Array.isArray(item.tags) ? item.tags : [];
+    const tagHtml = tags
+      .slice(0, 3)
+      .map(
+        (tag) =>
+          `<span class="holding-row-alert-tag">${esc(tag.label || "盘口异动")}${num(tag.count) > 1 ? `×${num(tag.count)}` : ""}</span>`
+      )
+      .join("");
+    return `
+      <button class="holding-row-alert ${high ? "is-high" : "is-normal"} ${directionClass}" type="button" data-action="open-stock" data-code="${attr(item.code)}" title="${attr(`最新 ${item.latest_time || "—"} · ${item.latest_label || "盘口异动"} · 今日 ${num(item.event_count)} 次`)}">
+        <span class="holding-row-alert-head"><b>${high ? "高优先级" : "重点关注"}</b><span>${esc(item.latest_time || "—")}</span></span>
+        <span class="holding-row-alert-main">${esc(item.latest_label || "盘口异动")} · 今日 ${num(item.event_count)} 次</span>
+        <span class="holding-row-alert-tags">${tagHtml}</span>
+      </button>`;
+  }
+
+  function syncHoldingRowAlerts() {
+    document.querySelectorAll("[data-holding-row-alert]").forEach((cell) => {
+      const code = cell.dataset.holdingRowAlert;
+      if (code) cell.innerHTML = renderHoldingRowAlertHtml(code);
+    });
+  }
+
   function renderHoldingAlertsPanel() {
     const panel = byId("holding-alerts-panel");
     if (!panel) return;
@@ -2660,38 +2857,99 @@
       </div>
       <div class="holding-alerts-body">${bodyHtml}</div>
       <div class="suggestion-foot">${esc(disclaimer)}${esc(partial)} 数据来源：${esc(source)}；${esc(when)}；${esc(notificationText)}；每 30 秒检查新增事件。</div>`;
+    syncHoldingRowAlerts();
   }
 
-  function showHoldingAlert(alert) {
+  function showHoldingAlert(alert, kind = "intraday") {
     const dock = byId("holding-alert-root");
     if (!dock || !alert || !alert.code) return;
+    const isMa = kind === "ma";
+    const title = isMa ? "持仓均线提醒" : "持仓重点异动";
     Array.from(dock.querySelectorAll(".holding-alert")).forEach((node) => {
-      if (node.dataset.alertCode === alert.code) node.remove();
+      if (node.dataset.alertCode === alert.code && node.dataset.alertKind === kind) node.remove();
     });
     const tone = ["up", "down", "warn"].includes(alert.tone) ? alert.tone : "warn";
     const priority = alert.priority === "high" ? "high" : "normal";
-    const priorityText = priority === "high" ? "重点关注" : "盘中异动";
+    const priorityText = alert.priority_label || (priority === "high" ? "重点关注" : "盘中异动");
     const extraText = alert.extra > 0 ? ` 等 ${alert.extra + 1} 类` : "";
     const countText = alert.newCount > 1 ? ` · 新增 ${alert.newCount} 次` : "";
     const card = document.createElement("div");
     card.className = `holding-alert is-${tone} is-${priority}`;
     card.dataset.alertCode = alert.code;
+    card.dataset.alertKind = kind;
     card.innerHTML = `
-      <button class="holding-alert-close" type="button" data-action="dismiss-holding-alert" aria-label="关闭持仓重点异动提示">${icon("close", 12)}</button>
-      <button class="holding-alert-main" type="button" data-action="open-holding-alert" data-code="${attr(alert.code)}" aria-label="查看 ${attr(alert.name || alert.code)} 的持仓重点异动">
-        <span class="holding-alert-kicker">${icon("target", 12)}<b>持仓重点异动</b><span>${esc(alert.time || "—")}</span></span>
+      <button class="holding-alert-close" type="button" data-action="dismiss-holding-alert" aria-label="关闭${title}">${icon("close", 12)}</button>
+      <button class="holding-alert-main" type="button" data-action="open-holding-alert" data-code="${attr(alert.code)}" aria-label="查看 ${attr(alert.name || alert.code)} 的${title}">
+        <span class="holding-alert-kicker">${icon(isMa ? "activity" : "target", 12)}<b>${title}</b><span>${esc(alert.time || "—")}</span></span>
         <span class="holding-alert-title">${esc(alert.name || alert.code)} <small>${esc(alert.code)}</small></span>
         <span class="holding-alert-event"><span>${esc(alert.label || "盘口异动")}${esc(extraText)}${esc(countText)}</span><em>${esc(priorityText)}</em></span>
         <span class="holding-alert-hint">点击查看持仓股票详情${icon("chevron", 12)}</span>
       </button>`;
     dock.appendChild(card);
-    while (dock.children.length > 2) dock.removeChild(dock.firstChild);
+    while (dock.children.length > 3) dock.removeChild(dock.firstChild);
     showSystemNotification(alert, {
-      title: `持仓重点异动 · ${alert.name || alert.code}`,
-      tag: `lhb-holding-alert-${alert.code}`,
-      kicker: "持仓重点异动",
+      title: `${title} · ${alert.name || alert.code}`,
+      tag: `lhb-holding-${kind}-${alert.code}-${alert.label || "alert"}`,
+      kicker: title,
       dockId: "holding-alert-root",
     });
+  }
+
+  function processHoldingMaAlerts(data) {
+    const items = Array.isArray(data && data.items) ? data.items : [];
+    const codes = items.map((item) => String(item.code || "")).filter(Boolean).sort();
+    const fingerprint = codes.join(",");
+    const previous = state.holdingMaBaseline;
+    const current = new Map();
+    for (const code of codes) {
+      const item = items.find((row) => String(row.code || "") === code);
+      const before = previous && previous.get(code);
+      if (before) current.set(code, before);
+      const technical = item && item.technical;
+      if (!item || !item.quote_available || item.quote_stale || !technical || technical.is_stale_quote) continue;
+      const price = Number(technical.current_price ?? item.price);
+      if (!Number.isFinite(price) || price <= 0) continue;
+      const averages = Array.isArray(technical.moving_averages)
+        ? technical.moving_averages
+        : [];
+      const positions = { ...(before && before.positions ? before.positions : {}) };
+      const crossed = [];
+      for (const period of [5, 10]) {
+        const average = averages.find((entry) => Number(entry.period) === period);
+        const value = Number(average && average.value);
+        if (!Number.isFinite(value) || value <= 0) continue;
+        const position = price >= value ? "above" : "below";
+        const oldPosition = before && before.positions ? before.positions[period] : null;
+        if (oldPosition && oldPosition !== position) {
+          crossed.push({
+            period,
+            position,
+            value,
+            label: `${position === "above" ? "上穿" : "跌破"}${period}日均线`,
+          });
+        }
+        positions[period] = position;
+      }
+      current.set(code, { name: item.name || code, positions });
+      if (previous && fingerprint === state.holdingMaFingerprint && crossed.length) {
+        const hasBreakdown = crossed.some((entry) => entry.position === "below");
+        const timestamp = String(item.quote_timestamp || "");
+        showHoldingAlert(
+          {
+            code,
+            name: item.name || code,
+            label: crossed.map((entry) => entry.label).join("、"),
+            tone: hasBreakdown ? "down" : "up",
+            priority: "high",
+            priority_label: hasBreakdown ? "均线下破" : "均线上穿",
+            time: timestamp.slice(11, 16) || "盘中",
+          },
+          "ma"
+        );
+      }
+    }
+    state.holdingMaBaseline = current;
+    state.holdingMaFingerprint = fingerprint;
   }
 
   function processHoldingAlerts(data) {
@@ -3374,49 +3632,104 @@
 
   function renderHoldingRow(item) {
     const changeTone = trendClass(item.change_pct);
-    const pnlTone = trendClass(item.pnl);
     const price = item.quote_available ? fmtPrice(item.price) : "—";
     const change = item.change_pct === null || item.change_pct === undefined ? "—" : fmtPct(item.change_pct);
-    const pnl = item.quote_available ? fmtMoney(item.pnl, { signed: true }) : "—";
-    const pnlPct = item.quote_available ? fmtPct(item.pnl_pct) : "—";
-    const today =
-      item.quote_available && item.today_pnl !== null && item.today_pnl !== undefined
-        ? fmtMoney(item.today_pnl, { signed: true })
-        : null;
-    const weight = num(item.weight_pct);
+    const review = item.review && typeof item.review === "object" ? item.review : {};
+    const verdictKey = ["hold", "watch", "caution", "exit"].includes(review.key) ? review.key : "watch";
+    const verdictLabel = review.label || "持有观察";
+    const reasons = Array.isArray(review.reasons) ? review.reasons : [];
+    const reasonTones = ["positive", "neutral", "caution", "risk"];
+    const reasonHtml = reasons
+      .slice(0, 3)
+      .map(
+        (reason) =>
+          `<span class="holding-reason is-${reasonTones.includes(reason.tone) ? reason.tone : "neutral"}">${esc(reason.text || "")}</span>`
+      )
+      .join("");
+    const advice = review.advice || "";
     return `
-      <div class="holding-row ${item.quote_available ? "" : "is-unpriced"}">
+      <div class="holding-row ${item.quote_available ? "" : "is-unpriced"} holding-row-${verdictKey}">
         <div class="holding-cell holding-stock" data-label="股票">
-          <span class="holding-name">${esc(item.name || item.code)}</span>
-          <span class="holding-stock-meta"><code>${esc(item.code)}</code>${holdingSignalChips(item)}</span>
+          <button class="holding-stock-link" type="button" data-action="open-stock" data-code="${attr(item.code)}" aria-label="查看 ${attr(item.name || item.code)} 的股票详情">
+            <span class="holding-name">${esc(item.name || item.code)}</span>
+            <span class="holding-stock-code">${esc(item.code)}</span>
+          </button>
+          <span class="holding-stock-meta">${holdingSignalChips(item)}</span>
           ${renderHoldingIntelligenceChips(item)}
-        </div>
-        <div class="holding-cell holding-position" data-label="持仓 / 成本">
-          <b>${fmtShares(item.quantity)} 股</b>
-          <span>成本 ${fmtCost(item.cost)} 元</span>
         </div>
         <div class="holding-cell holding-price" data-label="现价 / 今日">
           <b>${price}</b>
           <span class="${changeTone}">${change}</span>
         </div>
-        <div class="holding-cell holding-value" data-label="市值">
-          <b>${fmtMoney(item.market_value)}</b>
-          ${item.quote_available ? "" : `<span class="holding-subtle">按成本暂估</span>`}
-        </div>
-        <div class="holding-cell holding-pnl" data-label="浮动盈亏">
-          <b class="${pnlTone}">${pnl}</b>
-          <span>${pnlPct}${today ? ` · 今日 ${today}` : ""}</span>
-        </div>
-        <div class="holding-cell holding-weight" data-label="仓位">
-          <div class="holding-weight-line">
-            <b>${weight.toFixed(1)}%</b>
-            <span class="holding-weight-bar"><i style="width:${Math.min(100, Math.max(0, weight))}%"></i></span>
+        <div class="holding-cell holding-review-cell" data-label="持有判断">
+          <div class="holding-review is-${verdictKey}" title="${attr(advice)}">
+            <div class="holding-review-head">
+              <span class="holding-verdict-badge is-${verdictKey}">${esc(verdictLabel)}</span>
+              <span class="holding-review-score">评分 ${num(review.score)}</span>
+            </div>
+            <div class="holding-review-reasons">${reasonHtml || `<span class="holding-reason is-neutral">${esc(review.summary || "暂无明确方向信号，暂以观察为主")}</span>`}</div>
+            <span class="holding-review-advice">${esc(advice)}</span>
           </div>
         </div>
+        <div class="holding-cell holding-alert-cell-wrap" data-label="盘中提醒" data-holding-row-alert="${attr(item.code)}">${renderHoldingRowAlertHtml(item.code)}</div>
         <div class="holding-cell holding-actions" data-label="操作">
           <button class="holding-icon-btn" type="button" data-action="edit-holding" data-code="${attr(item.code)}" title="修改 ${attr(item.name || item.code)} 的持仓" aria-label="修改 ${attr(item.name || item.code)} 的持仓">${icon("edit", 14)}</button>
           <button class="holding-icon-btn is-danger" type="button" data-action="delete-holding" data-code="${attr(item.code)}" title="删除 ${attr(item.name || item.code)} 的持仓" aria-label="删除 ${attr(item.name || item.code)} 的持仓">${icon("trash", 14)}</button>
         </div>
+      </div>`;
+  }
+
+  function renderLimitUpItem(item, tabKey) {
+    const pct = item.change_pct === null || item.change_pct === undefined ? "—" : fmtPct(item.change_pct);
+    const auctionPct = item.auction_change_pct === null || item.auction_change_pct === undefined ? "—" : fmtPct(item.auction_change_pct);
+    const main = tabKey === "sprint"
+      ? `${item.distance_pct ?? "—"}% 距涨停`
+      : tabKey === "auction"
+        ? `竞价 ${auctionPct}`
+        : item.board_label || item.limit_stats || item.sector || "—";
+    return `
+      <div class="limit-up-row">
+        <button class="limit-up-row-open" type="button" data-action="open-stock" data-code="${attr(item.code)}" aria-label="查看${attr(item.name || item.code)}详情">
+          <span class="limit-up-stock"><b>${esc(item.name || item.code)}</b><span><code>${esc(item.code)}</code>${item.sector ? ` · ${esc(item.sector)}` : ""}</span></span>
+        </button>
+        <div class="limit-up-price"><b>${item.price == null ? "—" : fmtPrice(item.price)}</b><span class="${trendClass(item.change_pct)}">${pct}</span></div>
+        <div class="limit-up-main"><b>${esc(main)}</b><span>${tabKey === "zt" ? `封单 ${fmtMoney(item.seal_fund)}` : tabKey === "zb" ? `炸板 ${num(item.broken_count)} 次` : `成交 ${fmtMoney(item.amount)}`}</span></div>
+        <div class="limit-up-meta"><span>${item.first_seal_time ? `首次 ${esc(item.first_seal_time)}` : "实时"}</span><span>${item.turnover == null ? "换手 —" : `换手 ${num(item.turnover).toFixed(2)}%`}</span></div>
+      </div>`;
+  }
+
+  function renderLimitUpView() {
+    const data = state.limitUp || {};
+    const tabs = data.tabs && typeof data.tabs === "object" ? data.tabs : {};
+    const tabKeys = ["auction", "zt", "sprint", "lianban", "zb", "qs"];
+    const active = tabKeys.includes(state.limitUpTab) ? state.limitUpTab : "auction";
+    const tab = tabs[active] || { label: active, count: 0, items: [] };
+    const items = Array.isArray(tab.items) ? tab.items : [];
+    const dateText = data.date || "—";
+    const tabHtml = tabKeys.map((key) => {
+      const current = tabs[key] || { label: key, count: 0 };
+      return `<button class="limit-up-tab ${key === active ? "is-active" : ""}" type="button" data-action="limit-up-tab" data-tab="${attr(key)}">${esc(current.label)} <b>${num(current.count)}</b></button>`;
+    }).join("");
+    const rows = items.length ? items.map((item) => renderLimitUpItem(item, active)).join("") : `<div class="mini-empty">当前分类暂无数据。</div>`;
+    const main = byId("main");
+    if (!main) return;
+    main.innerHTML = `
+      <div class="view limit-up-view">
+        <div class="page-head">
+          <div class="page-head-main">
+            <div class="page-kicker">LIMIT-UP RADAR</div>
+            <h1 class="page-title">打板</h1>
+            <p class="page-desc">按竞价、涨停板、冲刺涨停、连板池、炸板池和强势股池观察当日短线情绪，功能对齐通达信“打板”页的核心盘面视角。</p>
+            <div class="page-meta-line"><span class="meta-chip">数据日 <b>${esc(dateText)}</b></span><span class="meta-chip">更新于 <b>${esc(data.generated_at || "—")}</b></span><span class="meta-chip">${data.is_today ? "盘中实时" : "历史回看"}</span></div>
+          </div>
+          <div class="page-head-actions"><button class="btn" type="button" data-action="refresh-limit-up">${icon("refresh", 14)}刷新</button></div>
+        </div>
+        <section class="panel limit-up-panel">
+          <div class="limit-up-tabs">${tabHtml}</div>
+          <div class="limit-up-head"><span>股票</span><span>现价 / 涨跌</span><span>核心指标</span><span>盘面信息</span></div>
+          <div class="limit-up-list">${rows}</div>
+          <div class="suggestion-foot">${esc(data.note || "")} ${esc(data.disclaimer || "")}</div>
+        </section>
       </div>`;
   }
 
@@ -3428,6 +3741,7 @@
       main.innerHTML = renderNoDataView();
       return;
     }
+    processHoldingMaAlerts(data);
     const summary = data.summary || {};
     const items = Array.isArray(data.items) ? data.items : [];
     const count = items.length;
@@ -3439,7 +3753,7 @@
         <div class="page-head-main">
           <div class="page-kicker">MY PORTFOLIO</div>
           <h1 class="page-title">我的持仓</h1>
-          <p class="page-desc">记录当前持仓，按最新行情估算浮动盈亏、今日盈亏与仓位；行情和盘口信号会自动刷新，持仓数据仅保存在本机。</p>
+          <p class="page-desc">只看股票是否还值得继续持有：结合盘口结构、主力资金流与日线技术指标给出持有判断，并在盘中出现急拉、跳水、涨跌停开板等异动时重点提醒；持仓数据仅保存在本机。</p>
           <div class="page-meta-line">
             <span class="meta-chip">共 <b>${count}</b> 只</span>
             <span class="meta-chip">行情截至 <b>${esc(generated)}</b></span>
@@ -3459,7 +3773,7 @@
           <section class="panel empty-state">
             <div class="empty-icon">${icon("target", 25)}</div>
             <h2 class="empty-title">还没有录入持仓</h2>
-            <p class="empty-text">把当前持仓的代码、数量与成本添加进来，这里会自动计算浮动盈亏、今日盈亏、仓位比例，并提示盘口上的强势或冲高回落风险。</p>
+            <p class="empty-text">搜索并选择要关注的股票名称即可添加，不需要录入股数或成本；这里会分析是否还值得继续持有，并在盘中异动时重点提醒。</p>
             <div class="empty-actions">
               <button class="btn btn-primary" type="button" data-action="open-holding-editor">${icon("plus", 14)}添加第一笔持仓</button>
               <button class="btn" type="button" data-action="open-holding-import">${icon("image", 14)}通过截图同步</button>
@@ -3468,34 +3782,44 @@
         </div>`;
       return;
     }
-    const pnlTone = trendClass(summary.pnl);
-    const todayTone = trendClass(summary.today_pnl);
+    const reviewCounts = summary.review_counts || {};
+    const holdCount = num(reviewCounts.hold);
+    const watchCount = num(reviewCounts.watch);
+    const cautionCount = num(reviewCounts.caution);
+    const exitCount = num(reviewCounts.exit);
     const stats = `
       <div class="stat-grid holdings-stats">
-        ${statCard("layers", "", "持仓市值", `${fmtMoney(summary.market_value)}`, `${count} 只持仓 · 成本 ${fmtMoney(summary.cost)}`)}
-        ${statCard("chart", pnlTone === "up" ? "is-red" : pnlTone === "down" ? "is-green" : "", "浮动盈亏", `${fmtMoney(summary.pnl, { signed: true })}`, `${fmtPct(summary.pnl_pct)} · ${num(summary.winners)} 盈 / ${num(summary.losers)} 亏`, pnlTone === "up" ? "is-up" : pnlTone === "down" ? "is-down" : "")}
-        ${statCard("activity", todayTone === "up" ? "is-red" : todayTone === "down" ? "is-green" : "", "今日盈亏", `${fmtMoney(summary.today_pnl, { signed: true })}`, `${fmtPct(summary.today_pct)} · 按昨收估算`, todayTone === "up" ? "is-up" : todayTone === "down" ? "is-down" : "")}
-        ${statCard("target", "", "前三大集中度", `${num(summary.top3_weight_pct).toFixed(1)}%`, `最大单只 ${num(summary.top1_weight_pct).toFixed(1)}% · ${count} 只`, "")}
+        ${statCard("layers", "", "持仓股票", `${count} 只`, `已获取 ${num(data.priced_count)} 只实时行情`)}
+        ${statCard("target", "is-red", "继续持有", `${holdCount} 只`, `另有 ${watchCount} 只持有观察`, "is-up")}
+        ${statCard("activity", "", "谨慎持有", `${cautionCount} 只`, "信号转弱，需重点盯盘", "")}
+        ${statCard("alert", "is-green", "考虑退出", `${exitCount} 只`, "触发风险信号，优先复核", "is-down")}
       </div>`;
     const rows = items.map(renderHoldingRow).join("");
-    const mix = items
-      .slice(0, 5)
-      .map((item) => {
-        const weight = Math.min(100, Math.max(0, num(item.weight_pct)));
+    const verdictMeta = [
+      { key: "hold", label: "继续持有", tone: "is-positive" },
+      { key: "watch", label: "持有观察", tone: "is-neutral" },
+      { key: "caution", label: "谨慎持有", tone: "is-caution" },
+      { key: "exit", label: "考虑退出", tone: "is-risk" },
+    ];
+    const mix = verdictMeta
+      .map((meta) => {
+        const value = num(reviewCounts[meta.key]);
+        const width = count ? Math.min(100, Math.max(0, (value / count) * 100)) : 0;
         return `
-          <div class="holding-mix-row">
-            <span class="holding-mix-name">${esc(item.name || item.code)} <small>${esc(item.code)}</small></span>
-            <span class="holding-mix-bar"><i style="width:${weight}%"></i></span>
-            <b>${weight.toFixed(1)}%</b>
+          <div class="holding-mix-row holding-verdict-row ${meta.tone}">
+            <span class="holding-mix-name">${esc(meta.label)}</span>
+            <span class="holding-mix-bar"><i style="width:${width}%"></i></span>
+            <b>${value} 只</b>
           </div>`;
       })
       .join("");
     const notes = observations.length
       ? `<ul class="holding-note-list">${observations.map((text) => `<li>${esc(text)}</li>`).join("")}</ul>`
-      : `<div class="mini-empty">暂无可进一步分析的风险或结构提示。</div>`;
+      : `<div class="mini-empty">暂无可进一步分析的持有风险或结构提示。</div>`;
     const footParts = [];
-    if (num(data.unpriced_count)) footParts.push(`${num(data.unpriced_count)} 只持仓暂无实时行情，市值暂按成本估算。`);
+    if (num(data.unpriced_count)) footParts.push(`${num(data.unpriced_count)} 只持仓暂无实时行情，现价与持有判断暂未计算。`);
     if (num(data.flow_failure_count)) footParts.push(`${num(data.flow_failure_count)} 只持仓的主力资金流数据暂不可用，相关买卖信号未计算。`);
+    if (num(data.technical_failure_count)) footParts.push(`${num(data.technical_failure_count)} 只持仓的日线技术指标暂不可用，持有判断仅按盘口与资金流计算。`);
     if (data.quote_error) footParts.push(data.quote_error);
     main.innerHTML = `
       <div class="view holdings-view">
@@ -3507,28 +3831,28 @@
             <div>
               <div class="panel-kicker">POSITIONS</div>
               <h2 class="panel-title">持仓明细</h2>
-              <p class="panel-sub">盈亏按现价估算，未计交易费用与分红送转；信号采用“形态 + 主力资金流”双重确认。</p>
+              <p class="panel-sub">按“持有判断”从最需要关注到最稳健排序；判断综合盘口结构、主力资金流和日线技术指标，仅作研究参考，不构成投资建议。</p>
             </div>
             <span class="section-count">${count} 只</span>
           </div>
           <div class="holding-head">
-            <span>股票</span><span>持仓 / 成本</span><span>现价 / 今日</span><span>市值</span><span>浮动盈亏</span><span>仓位</span><span>操作</span>
+            <span>股票</span><span>现价 / 今日</span><span>持有判断</span><span>盘中提醒</span><span>操作</span>
           </div>
           <div class="holding-list">${rows}</div>
-          <div class="suggestion-foot">${esc(data.disclaimer || "持仓盈亏按当前行情估算，未计交易费用与分红送转。")} ${footParts.length ? esc(footParts.join(" ")) : ""} 数据来源：${esc(data.source || "腾讯证券 + 新浪财经")}。</div>
+          <div class="suggestion-foot">${esc(data.disclaimer || "持有判断基于公开行情与规则化指标，仅作研究参考，不构成投资建议。")} ${footParts.length ? esc(footParts.join(" ")) : ""} 数据来源：${esc(data.source || "腾讯证券 + 新浪财经")}。</div>
         </section>
         <section class="panel holdings-analysis-panel">
           <div class="panel-head">
             <div>
               <div class="panel-kicker">PORTFOLIO NOTES</div>
               <h2 class="panel-title">组合观察</h2>
-              <p class="panel-sub">仓位分布与规则化盘口信号，帮助你快速定位最需要关注的持仓。</p>
+              <p class="panel-sub">持有判断分布与规则化盘口信号，帮助你快速定位最需要关注的持仓。</p>
             </div>
-            <span class="section-count">前三大 ${num(summary.top3_weight_pct).toFixed(1)}%</span>
+            <span class="section-count">共 ${count} 只</span>
           </div>
           <div class="holdings-insights">
             <div class="holding-insight-card">
-              <div class="holding-insight-title">仓位分布（前 5 只）</div>
+              <div class="holding-insight-title">持有判断分布</div>
               <div class="holding-mix-list">${mix}</div>
             </div>
             <div class="holding-insight-card">
@@ -3539,6 +3863,38 @@
         </section>
       </div>`;
     renderHoldingAlertsPanel();
+  }
+
+  function holdingSearchResultsHtml(editor) {
+    if (!editor.dropdownOpen) return "";
+    if (editor.searchLoading) return `<div class="holding-search-empty">正在搜索…</div>`;
+    if (editor.searchError) return `<div class="holding-search-empty is-error">${esc(editor.searchError)}</div>`;
+    const results = Array.isArray(editor.results) ? editor.results : [];
+    if (!results.length) {
+      if (!String(editor.query || "").trim()) return "";
+      return `<div class="holding-search-empty">未找到匹配的 A 股，请换一个关键词。</div>`;
+    }
+    return results
+      .map(
+        (item) => `
+          <button class="holding-search-option" type="button" data-action="pick-holding-stock" data-code="${attr(item.code)}" data-name="${attr(item.name)}">
+            <span class="holding-search-option-name">${esc(item.name)}</span>
+            <span class="holding-search-option-code">${esc(item.code)}</span>
+          </button>`
+      )
+      .join("");
+  }
+
+  function renderHoldingSearchBox() {
+    const editor = state.holdingEditor;
+    const resultsEl = byId("holding-search-results");
+    if (editor && resultsEl) resultsEl.innerHTML = holdingSearchResultsHtml(editor);
+    const pickedEl = byId("holding-search-picked");
+    if (editor && pickedEl) {
+      pickedEl.innerHTML = editor.code
+        ? `已选：<b>${esc(editor.name || editor.code)}</b> <code>${esc(editor.code)}</code>`
+        : "支持中文名称、拼音或 6 位代码搜索；只需选择股票，不需要填写成本和股数。";
+    }
   }
 
   function renderHoldingEditor() {
@@ -3561,20 +3917,14 @@
         <div class="modal-body">
           <form class="holding-form" data-holding-form autocomplete="off">
             <div class="holding-form-grid">
-              <label class="holding-field">
-                <span>股票代码</span>
-                <input id="holding-code" name="code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" value="${attr(editor.code || "")}" placeholder="例如 600261" ${editing ? "readonly" : ""} required />
-              </label>
-              <label class="holding-field">
-                <span>持仓数量（股）</span>
-                <input id="holding-quantity" name="quantity" type="number" min="1" step="1" inputmode="numeric" value="${attr(editor.quantity ?? "")}" placeholder="例如 1000" required />
-              </label>
-              <label class="holding-field">
-                <span>成本价（元）</span>
-                <input id="holding-cost" name="cost" type="number" min="0" step="0.001" inputmode="decimal" value="${attr(editor.cost ?? "")}" placeholder="例如 3.500" required />
+              <label class="holding-field holding-search-field">
+                <span>股票名称 / 代码</span>
+                <input id="holding-search" name="query" type="text" autocomplete="off" data-holding-search value="${attr(editor.query || "")}" placeholder="输入股票名称、拼音或代码，例如 海能达" required />
+                <div class="holding-search-results" id="holding-search-results">${holdingSearchResultsHtml(editor)}</div>
               </label>
             </div>
-            <p class="holding-form-hint">同一代码只保留一条持仓；如有多笔买入，请填写合并后的持股数量和平均成本。当前持仓与成本保存在本机，可随时修改。</p>
+            <p class="holding-search-picked" id="holding-search-picked"></p>
+            <p class="holding-form-hint">持仓只记录股票本身，不需要填写成本和股数；同一股票只保留一条记录。页面只关注是否还值得继续持有以及盘中异动提醒，数据保存在本机。</p>
             <p class="holding-form-error" id="holding-form-error" role="alert" hidden></p>
             <div class="holding-form-actions">
               <button class="btn" type="button" data-action="close-holding-editor">取消</button>
@@ -3583,13 +3933,43 @@
           </form>
         </div>
       </section>`;
-    const target = editing ? byId("holding-quantity") : byId("holding-code");
+    renderHoldingSearchBox();
+    const target = byId("holding-search");
     if (target) {
       try {
         target.focus({ preventScroll: true });
       } catch (_err) {
         /* ignore */
       }
+    }
+  }
+
+  async function runHoldingSearch(query) {
+    const editor = state.holdingEditor;
+    if (!editor) return;
+    const clean = String(query || "").trim();
+    const token = ++state.holdingSearchToken;
+    if (!clean) {
+      editor.results = [];
+      editor.searchLoading = false;
+      editor.searchError = "";
+      renderHoldingSearchBox();
+      return;
+    }
+    editor.searchLoading = true;
+    editor.searchError = "";
+    renderHoldingSearchBox();
+    try {
+      const data = await api(`/api/stock-search?q=${encodeURIComponent(clean)}&limit=8`);
+      if (token !== state.holdingSearchToken || !state.holdingEditor) return;
+      editor.searchLoading = false;
+      editor.results = Array.isArray(data.items) ? data.items : [];
+      renderHoldingSearchBox();
+    } catch (err) {
+      if (token !== state.holdingSearchToken || !state.holdingEditor) return;
+      editor.searchLoading = false;
+      editor.searchError = err.message || "股票搜索暂时不可用";
+      renderHoldingSearchBox();
     }
   }
 
@@ -3601,12 +3981,20 @@
       toast("未找到该持仓记录，请先刷新", "error", 3600);
       return;
     }
+    if (state.holdingSearchTimer) clearTimeout(state.holdingSearchTimer);
+    state.holdingSearchTimer = null;
+    state.holdingSearchToken += 1;
+    const query = editing ? editing.name || editing.code : "";
     state.holdingEditor = {
       mode: editing ? "edit" : "add",
       code: editing ? editing.code : "",
-      quantity: editing ? editing.quantity : "",
-      cost: editing ? editing.cost : "",
-      name: editing ? editing.name : "",
+      name: editing ? editing.name || "" : "",
+      query,
+      selectedQuery: query,
+      results: [],
+      searchLoading: false,
+      searchError: "",
+      dropdownOpen: false,
     };
     state.holdingSaving = false;
     document.body.classList.add("no-scroll");
@@ -3615,6 +4003,9 @@
 
   function closeHoldingEditor() {
     if (state.holdingSaving) return;
+    if (state.holdingSearchTimer) clearTimeout(state.holdingSearchTimer);
+    state.holdingSearchTimer = null;
+    state.holdingSearchToken += 1;
     state.holdingEditor = null;
     const root = byId("modal-root");
     if (root && !state.phoneInfo) root.innerHTML = "";
@@ -3632,21 +4023,62 @@
       errorEl.textContent = message;
     };
     if (errorEl) errorEl.hidden = true;
-    const code = String(form.querySelector('[name="code"]')?.value || "").trim();
-    const quantityRaw = form.querySelector('[name="quantity"]')?.value;
-    const costRaw = form.querySelector('[name="cost"]')?.value;
-    const quantity = Number(quantityRaw);
-    const cost = Number(costRaw);
+    const editor = state.holdingEditor;
+    const rawQuery = String(form.querySelector('[name="query"]')?.value || "").trim();
+    if (!rawQuery) {
+      showError("请输入股票名称或 6 位代码。");
+      return;
+    }
+    let code = "";
+    let name = "";
+    if (/^\d{6}$/.test(rawQuery)) {
+      code = rawQuery;
+      name = editor.name && editor.query === editor.selectedQuery ? editor.name : "";
+    } else if (editor.code && rawQuery === editor.selectedQuery) {
+      code = editor.code;
+      name = editor.name || "";
+    } else {
+      const buttonBusy = form.querySelector('button[type="submit"]');
+      if (buttonBusy) {
+        buttonBusy.disabled = true;
+        buttonBusy.textContent = "匹配中…";
+      }
+      try {
+        const data = await api(`/api/stock-search?q=${encodeURIComponent(rawQuery)}&limit=8`);
+        const items = Array.isArray(data.items) ? data.items : [];
+        const exact = items.find((item) => item.name === rawQuery || item.code === rawQuery);
+        if (exact) {
+          code = exact.code;
+          name = exact.name;
+        } else if (items.length === 1) {
+          code = items[0].code;
+          name = items[0].name;
+        } else {
+          if (state.holdingEditor) {
+            state.holdingEditor.results = items;
+            state.holdingEditor.dropdownOpen = true;
+            state.holdingEditor.searchLoading = false;
+            state.holdingEditor.searchError = "";
+            renderHoldingSearchBox();
+          }
+          if (buttonBusy) {
+            buttonBusy.disabled = false;
+            buttonBusy.textContent = editor.mode === "edit" ? "保存修改" : "添加持仓";
+          }
+          showError(items.length ? "匹配到多只股票，请从下拉建议中选择。" : "未找到该股票，请检查名称或改用 6 位代码。");
+          return;
+        }
+      } catch (err) {
+        if (buttonBusy) {
+          buttonBusy.disabled = false;
+          buttonBusy.textContent = editor.mode === "edit" ? "保存修改" : "添加持仓";
+        }
+        showError(err.message || "股票搜索暂时不可用，请稍后重试。");
+        return;
+      }
+    }
     if (!/^\d{6}$/.test(code)) {
-      showError("请输入 6 位股票代码。");
-      return;
-    }
-    if (!Number.isFinite(quantity) || quantity <= 0 || !Number.isInteger(quantity)) {
-      showError("持仓数量应为正整数股。");
-      return;
-    }
-    if (!Number.isFinite(cost) || cost <= 0) {
-      showError("成本价应为大于 0 的数字。");
+      showError("未能识别股票代码，请从下拉建议中选择。");
       return;
     }
     const button = form.querySelector('button[type="submit"]');
@@ -3658,7 +4090,7 @@
     try {
       const result = await api("/api/holdings", {
         method: "POST",
-        body: { code, quantity, cost },
+        body: { code, name: name || undefined },
       });
       state.holdingSaving = false;
       closeHoldingEditor();
@@ -3771,20 +4203,14 @@
     return Array.from(document.querySelectorAll("[data-holding-import-row]")).map((row) => ({
       code: String(row.querySelector("[data-import-code]")?.value || "").trim(),
       name: String(row.dataset.importName || ""),
-      quantity: String(row.querySelector("[data-import-quantity]")?.value || "").trim(),
-      cost: String(row.querySelector("[data-import-cost]")?.value || "").trim(),
-      quantity_source: row.dataset.quantitySource || null,
-      cost_source: row.dataset.costSource || null,
     }));
   }
 
   function renderHoldingImportRow(item, index) {
     return `
-      <div class="holding-import-row" data-holding-import-row data-import-name="${attr(item.name || "")}" data-quantity-source="${attr(item.quantity_source || "")}" data-cost-source="${attr(item.cost_source || "")}">
+      <div class="holding-import-row" data-holding-import-row data-import-name="${attr(item.name || "")}">
         <input class="holding-import-code" type="text" inputmode="numeric" maxlength="6" data-import-code value="${attr(item.code || "")}" aria-label="股票代码" />
         <span class="holding-import-name">${esc(item.name || "—")}</span>
-        <input class="holding-import-number" type="number" min="1" step="1" inputmode="numeric" data-import-quantity value="${attr(item.quantity ?? "")}" aria-label="持仓数量" />
-        <input class="holding-import-number" type="number" min="0" step="0.001" inputmode="decimal" data-import-cost value="${attr(item.cost ?? "")}" aria-label="成本价" />
         <button class="holding-icon-btn holding-import-remove" type="button" data-action="remove-holding-import-row" data-index="${index}" aria-label="移除第 ${index + 1} 行" title="移除这一行">${icon("trash", 14)}</button>
       </div>`;
   }
@@ -3841,7 +4267,7 @@
       const result = current.result || {};
       const warnings = Array.isArray(result.warnings) ? [...result.warnings] : [];
       if (!result.header_fields || !result.header_fields.length) {
-        warnings.push("没有识别到表头，数量和成本可能按位置推断，请重点核对。");
+        warnings.push("没有识别到表头，股票代码可能按位置推断，请重点核对。");
       }
       if (!candidates.length) {
         warnings.push("没有识别到完整持仓行，可在下方手动添加行后再同步。");
@@ -3857,7 +4283,7 @@
           <div class="holding-import-review-head">
             <div>
               <b>识别到 ${candidates.length} 条候选持仓</b>
-              <span>OCR 仅作预填，请核对股票代码、数量和成本后再同步；参考名称来自当前行情。</span>
+              <span>OCR 仅作预填，请核对股票代码后再同步；只需要股票，不需要成本和数量。</span>
             </div>
             <label class="btn btn-sm holding-import-reselect">${icon("upload", 13)}重新选择${fileInput}</label>
           </div>
@@ -3865,7 +4291,7 @@
           ${templateWarning}
           <div class="holding-import-table">
             <div class="holding-import-row-head">
-              <span>股票代码</span><span>参考名称</span><span>持仓数量（股）</span><span>成本价（元）</span><span>操作</span>
+              <span>股票代码</span><span>参考名称</span><span>操作</span>
             </div>
             ${rows || `<div class="holding-import-empty">没有可用的识别行，点击下方“添加一行”手动补充。</div>`}
           </div>
@@ -3924,10 +4350,6 @@
         code: String(item.code || ""),
         name: String(item.name || ""),
         current_price: item.current_price,
-        quantity: item.quantity === null || item.quantity === undefined ? "" : String(item.quantity),
-        cost: item.cost === null || item.cost === undefined ? "" : String(item.cost),
-        quantity_source: item.quantity_source || null,
-        cost_source: item.cost_source || null,
       }));
       state.holdingImport.stage = "review";
       renderHoldingImportModal();
@@ -3942,7 +4364,7 @@
   function addHoldingImportRow() {
     if (!state.holdingImport) return;
     const rows = readHoldingImportRows();
-    rows.push({ code: "", name: "", quantity: "", cost: "" });
+    rows.push({ code: "", name: "" });
     state.holdingImport.candidates = rows;
     renderHoldingImportModal();
     const inputs = document.querySelectorAll("[data-holding-import-row] [data-import-code]");
@@ -3987,7 +4409,7 @@
     const seen = new Set();
     for (let index = 0; index < rows.length; index += 1) {
       const row = rows[index];
-      if (!row.code && !row.quantity && !row.cost) continue;
+      if (!row.code) continue;
       const code = String(row.code || "").trim();
       if (!/^\d{6}$/.test(code)) {
         showError(`第 ${index + 1} 行：股票代码应为 6 位数字。`);
@@ -3997,18 +4419,8 @@
         showError(`第 ${index + 1} 行：股票 ${code} 重复。`);
         return;
       }
-      const quantity = Number(row.quantity);
-      const cost = Number(row.cost);
-      if (!Number.isFinite(quantity) || quantity <= 0 || !Number.isInteger(quantity)) {
-        showError(`第 ${index + 1} 行（${code}）：持仓数量应为正整数股。`);
-        return;
-      }
-      if (!Number.isFinite(cost) || cost <= 0) {
-        showError(`第 ${index + 1} 行（${code}）：成本价应为大于 0 的数字。`);
-        return;
-      }
       seen.add(code);
-      items.push({ code, quantity, cost });
+      items.push({ code, name: row.name || undefined });
     }
     if (!items.length) {
       showError("没有可同步的持仓行，请先添加或修正数据。");
@@ -4737,7 +5149,9 @@
       if (token !== state.quoteToken) return;
       if (!state.drawer || state.drawer.type !== "stock" || !state.drawer.data) return;
       if (state.drawer.data.stock.code !== code) return;
+      state.drawer.liveQuote = quote;
       applyStockQuote(quote);
+      renderStockFlowSignal(state.stockExtra && state.stockExtra.current_fund_flow);
     } catch (_err) {
       if (token !== state.quoteToken) return;
       markStockQuoteUnavailable();
@@ -5081,6 +5495,11 @@
           err && err.message ? err.message : "数据源暂时不可用，将自动重试。"
         );
       }
+      const stockUnusualRoot = byId("stock-unusual-slot");
+      if (stockUnusualRoot) {
+        stockUnusualRoot.className = "stock-unusual is-muted";
+        stockUnusualRoot.textContent = "交易所异常波动记录暂不可用，将随详情数据重试。";
+      }
       const intradayRoot = byId("stock-intraday-root");
       if (intradayRoot) {
         intradayRoot.innerHTML = insightErrorPanel(
@@ -5143,9 +5562,74 @@
     if (slot) slot.innerHTML = klineHtml;
   }
 
+  function renderStockFlowSignal(day) {
+    const root = byId("stock-flow-signal");
+    if (!root) return;
+    if (!day || day.error) {
+      root.className = "stock-flow-signal is-muted";
+      root.innerHTML = `<span>${day && day.error ? `资金流向暂不可用 · ${esc(day.error)}` : "暂未取得资金流向数据"}</span>`;
+      return;
+    }
+    const quote = state.drawer && state.drawer.liveQuote ? state.drawer.liveQuote : (state.drawer && state.drawer.data ? state.drawer.data.stock : {});
+    const change = num(quote.change_pct ?? quote.live_change_pct ?? quote.change_rate ?? day.change_pct);
+    const net = Number(day.main_net ?? day.total_net ?? 0);
+    if (!Number.isFinite(change) || !Number.isFinite(net)) {
+      root.className = "stock-flow-signal is-muted";
+      root.innerHTML = `<span>资金或涨跌数据不足，暂不作方向判断</span>`;
+      return;
+    }
+    const flowText = net > 0 ? "资金流入" : net < 0 ? "资金流出" : "资金流平衡";
+    let verdict = day.signal && day.signal.label ? day.signal.label : "资金流或股价方向不明显 · 暂不作判断";
+    let tone = day.signal && day.signal.tone ? day.signal.tone : "flat";
+    if (!(day.signal && day.signal.label)) {
+      if (net > 0 && change > 0) { verdict = "资金流入且股价上涨 · 看多"; tone = "up"; }
+      else if (net > 0 && change < 0) { verdict = "资金流入但股价下跌 · 观察"; tone = "watch"; }
+      else if (net < 0 && change > 0) { verdict = "资金流出但股价上涨 · 风险"; tone = "risk"; }
+      else if (net < 0 && change < 0) { verdict = "资金流出且股价下跌 · 看空"; tone = "down"; }
+    }
+    const dayText = day.is_previous_day ? `前一交易日 ${day.date ? shortDate(day.date) : ""} ` : (day.date ? shortDate(day.date) : "当日");
+    const source = day.is_previous_day ? "前一交易日资金流向" : (day.source === "sina_intraday" ? "实时资金流向" : "资金流向数据");
+    const flowBasis = day.main_net != null ? "主力净额" : "总净额";
+    root.className = `stock-flow-signal is-${tone}`;
+    root.innerHTML = `<span class="stock-flow-signal-label">${esc(dayText)}${esc(flowBasis)}${esc(flowText)} <b>${fmtMoney(net, { signed: true })}</b> · 股价 <b class="${trendClass(change)}">${fmtPct(change)}</b></span><strong>${esc(verdict)}</strong><small>${esc(source)} · 规则化盘面提示，不构成投资建议</small>`;
+  }
+
+  function renderStockUnusual(data) {
+    const root = byId("stock-unusual-slot");
+    if (!root) return;
+    if (!data || data.error) {
+      root.className = "stock-unusual is-muted";
+      root.innerHTML = `<span>交易所异常波动记录暂不可用${data && data.error ? ` · ${esc(data.error)}` : ""}</span>`;
+      return;
+    }
+    const items = Array.isArray(data.items) ? data.items : [];
+    if (!items.length) {
+      root.className = "stock-unusual is-muted";
+      root.innerHTML = `<div class="stock-unusual-head"><strong>交易所异动追踪</strong><span>暂无公开异常波动记录</span></div><small>${esc(data.disclaimer || "")}</small>`;
+      return;
+    }
+    const cards = items.slice(0, 5).map((item) => {
+      const deviation = Number(item.deviation_pct);
+      const target = Number(item.trigger_change_pct);
+      const dayMove = Number(item.change_pct);
+      const triggered = !!item.triggered;
+      const tone = deviation < 0 ? "down" : "up";
+      const details = [
+        Number.isFinite(deviation) ? `区间偏离 ${fmtPct(deviation)}` : "",
+        Number.isFinite(target) ? `收盘涨幅${deviation < 0 ? "小于" : "达到"}${fmtPct(target)}将触发严重异动` : "",
+        Number.isFinite(dayMove) ? `当日涨跌 ${fmtPct(dayMove)}` : "",
+      ].filter(Boolean).join(" · ");
+      return `<article class="stock-unusual-item is-${tone}"><div><b>${esc(item.date || "日期未知")}</b><span class="stock-unusual-badge ${triggered ? "is-triggered" : ""}">${triggered ? "已触发" : "风险测算"}</span></div><p>${esc(details || "交易所异常波动记录")}</p>${item.rule ? `<small>规则：${esc(item.rule)}</small>` : ""}</article>`;
+    }).join("");
+    root.className = "stock-unusual";
+    root.innerHTML = `<div class="stock-unusual-head"><strong>交易所异动追踪</strong><span>${items.length} 条公开记录</span></div><div class="stock-unusual-list">${cards}</div><small>${esc(data.source || "东方财富公开数据")} · ${esc(data.disclaimer || "")}</small>`;
+  }
+
   function renderStockExtraHtml(data) {
     if (data && data.code) {
       state.stockExtra = data;
+      renderStockFlowSignal(data.current_fund_flow);
+      renderStockUnusual(data.stock_unusual);
       const technical = data.technical || {};
       state.stockKline = technical.chart ? { code: String(data.code), chart: technical.chart } : null;
       const drawer = state.drawer;
@@ -6275,6 +6759,8 @@
               <span id="live-quote-meta">正在获取实时行情…</span>
               <span class="stock-close-note">数据日收盘 <b>${fmtPrice(stock.price)}</b> <span class="${trendClass(stock.change_rate)}">${fmtPct(stock.change_rate)}</span></span>
             </div>
+            <div class="stock-flow-signal" id="stock-flow-signal"><span>正在读取当日资金流向与实时涨跌…</span></div>
+            <div class="stock-unusual" id="stock-unusual-slot"><span>正在读取交易所异常波动记录…</span></div>
           </div>
           <div class="stock-summary-hot">
             <span>游资热度</span>
@@ -6720,9 +7206,19 @@
   async function handleClick(event) {
     const target = event.target.closest("[data-action]");
     if (!target) return;
+    if (target.closest("[data-market-alert-card]") && target.dataset.action !== "close-market-alert") {
+      event.stopPropagation();
+      return;
+    }
     const action = target.dataset.action;
     if (!action) return;
     state.lastFocus = target;
+    if (action === "close-market-alert") {
+      if (event.target.closest("[data-market-alert-card]") && !event.target.closest(".market-alert-close, .market-alert-confirm")) return;
+      dismissMarketAlert();
+      return;
+    }
+    if (target.closest("[data-market-alert-card]")) return;
     if (action === "sync") {
       event.preventDefault();
       requestSync("incremental");
@@ -6750,6 +7246,35 @@
     if (action === "edit-holding") {
       const code = target.dataset.code;
       if (code) openHoldingEditor(code);
+      return;
+    }
+    if (action === "refresh-limit-up") {
+      loadCurrentView();
+      return;
+    }
+    if (action === "limit-up-tab") {
+      const tab = target.dataset.tab;
+      if (["auction", "zt", "sprint", "lianban", "zb", "qs"].includes(tab)) {
+        state.limitUpTab = tab;
+        renderLimitUpView();
+      }
+      return;
+    }
+    if (action === "pick-holding-stock") {
+      const editor = state.holdingEditor;
+      if (!editor) return;
+      const code = String(target.dataset.code || "");
+      const name = String(target.dataset.name || "");
+      if (!/^\d{6}$/.test(code)) return;
+      editor.code = code;
+      editor.name = name;
+      editor.query = `${name} (${code})`;
+      editor.selectedQuery = editor.query;
+      editor.results = [];
+      editor.dropdownOpen = false;
+      editor.searchError = "";
+      state.holdingSearchToken += 1;
+      renderHoldingEditor();
       return;
     }
     if (action === "delete-holding") {
@@ -6981,6 +7506,27 @@
   }
 
   function handleInput(event) {
+    const searchField = event.target.closest("[data-holding-search]");
+    if (searchField) {
+      const editor = state.holdingEditor;
+      if (!editor) return;
+      const value = searchField.value;
+      editor.query = value;
+      editor.dropdownOpen = true;
+      editor.searchError = "";
+      if (editor.selectedQuery && value.trim() !== editor.selectedQuery) {
+        editor.code = "";
+        editor.name = "";
+        editor.selectedQuery = "";
+      }
+      if (state.holdingSearchTimer) clearTimeout(state.holdingSearchTimer);
+      state.holdingSearchTimer = setTimeout(() => {
+        state.holdingSearchTimer = null;
+        runHoldingSearch(editor.query).catch(() => {});
+      }, 180);
+      renderHoldingSearchBox();
+      return;
+    }
     const field = event.target.closest("[data-filter]");
     if (!field) return;
     handleFilterInput(field);
@@ -7146,6 +7692,7 @@
     }
     renderTopbar(true);
     if (!state.anomalyStarted) startIntradayMarketPolling();
+    startMarketStatusPolling();
     schedulePoll(2600);
   }
 

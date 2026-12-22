@@ -1030,7 +1030,7 @@ def recognize_image(image_bytes: bytes) -> dict[str, Any]:
                 item["quantity_source"] = "market_value"
         if parser.get("layout") == "market_value":
             parser["warnings"].append(
-                "截图只显示市值和证券代码，持仓数量已按“市值÷现价”估算，成本价请手动填写。"
+                "截图只显示市值和证券代码，持仓数量已按“市值÷现价”估算。"
             )
         missing = sum(1 for item in candidates if not item.get("code"))
         if missing:

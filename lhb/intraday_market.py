@@ -10,6 +10,7 @@ opened in the app.
 from __future__ import annotations
 
 import json
+import re
 import threading
 import time
 import urllib.parse
@@ -155,7 +156,25 @@ def _load_events() -> dict[str, Any]:
         return payload
 
 
-def _empty_payload(universe: int = 0) -> dict[str, Any]:
+def _is_st_name(name: Any) -> bool:
+    compact = re.sub(r"\s+", "", str(name or "")).upper()
+    return bool(re.match(r"^(?:\*?ST|S\*?ST|SST)", compact))
+
+
+def _is_chinext_code(code: str) -> bool:
+    return code.startswith(("300", "301"))
+
+
+def _criteria_text(exclude_st: bool, exclude_chinext: bool) -> str:
+    excluded = []
+    if exclude_st:
+        excluded.append("ST、*ST、S*ST/SST")
+    if exclude_chinext:
+        excluded.append("创业板（300/301 开头代码）")
+    return f"{_CRITERIA}；排除" + "、".join(excluded) if excluded else _CRITERIA
+
+
+def _empty_payload(universe: int = 0, *, criteria: str = _CRITERIA) -> dict[str, Any]:
     return {
         "items": [],
         "total": 0,
@@ -165,7 +184,7 @@ def _empty_payload(universe: int = 0) -> dict[str, Any]:
         "generated_at": config.now_cn().isoformat(timespec="seconds"),
         "latest_event_time": "",
         "source": "东方财富盘口异动",
-        "criteria": _CRITERIA,
+        "criteria": criteria,
         "disclaimer": _DISCLAIMER,
         "partial": False,
         "errors": [],
@@ -177,12 +196,34 @@ def build_anomalies(
     names: dict[str, str] | None = None,
     *,
     max_items: int = 0,
+    exclude_st: bool = False,
+    exclude_chinext: bool = False,
 ) -> dict[str, Any]:
-    names = names or {}
+    criteria = _criteria_text(exclude_st, exclude_chinext)
+    names = {
+        str(code).strip().zfill(6): str(name or "")
+        for code, name in (names or {}).items()
+        if str(code).strip()
+    }
     code_set = {str(code).strip().zfill(6) for code in codes if str(code).strip()}
+    if exclude_chinext:
+        code_set = {code for code in code_set if not _is_chinext_code(code)}
     if not code_set:
-        return _empty_payload()
+        return _empty_payload(criteria=criteria)
     payload = _load_events()
+    if exclude_st:
+        event_names = {
+            str(event.get("code") or "").strip().zfill(6): str(event.get("name") or "")
+            for event in payload.get("events") or []
+            if event.get("code")
+        }
+        code_set = {
+            code
+            for code in code_set
+            if not (_is_st_name(names.get(code)) or _is_st_name(event_names.get(code)))
+        }
+    if not code_set:
+        return _empty_payload(criteria=criteria)
     grouped: dict[str, dict[str, Any]] = {}
     seen: set[tuple[str, str, str]] = set()
     for event in payload.get("events") or []:
@@ -270,7 +311,7 @@ def build_anomalies(
         "generated_at": payload.get("generated_at") or config.now_cn().isoformat(timespec="seconds"),
         "latest_event_time": latest_event_time,
         "source": "东方财富盘口异动",
-        "criteria": _CRITERIA,
+        "criteria": criteria,
         "disclaimer": _DISCLAIMER,
         "partial": bool(errors),
         "errors": errors,

@@ -50,6 +50,35 @@ _HEADERS = {
 _CACHE_TTL = 30.0
 _cache: dict[str, tuple[float, dict[str, Any]]] = {}
 _cache_lock = threading.Lock()
+class FundFlowError(RuntimeError):
+    """资金流向暂时不可用。"""
+
+
+def classify_flow_price(day: dict[str, Any] | None, change_pct: Any) -> dict[str, str]:
+    """Classify today's main-flow direction together with the stock move."""
+    if not isinstance(day, dict) or day.get("error"):
+        return {"key": "数据不足", "tone": "muted", "label": "资金流向暂不可用，暂不作方向判断"}
+    try:
+        change = float(change_pct)
+    except (TypeError, ValueError):
+        return {"key": "数据不足", "tone": "muted", "label": "资金或涨跌数据不足，暂不作方向判断"}
+    try:
+        net = float(day.get("main_net"))
+    except (TypeError, ValueError):
+        net = float(day.get("total_net")) if day.get("total_net") is not None else float("nan")
+    if not (net == net and change == change):
+        return {"key": "数据不足", "tone": "muted", "label": "资金或涨跌数据不足，暂不作方向判断"}
+    if net > 0 and change > 0:
+        return {"key": "看多", "tone": "up", "label": "资金流入且股价上涨 · 看多"}
+    if net > 0 and change < 0:
+        return {"key": "观察", "tone": "watch", "label": "资金流入但股价下跌 · 观察"}
+    if net < 0 and change > 0:
+        return {"key": "风险", "tone": "risk", "label": "资金流出但股价上涨 · 风险"}
+    if net < 0 and change < 0:
+        return {"key": "看空", "tone": "down", "label": "资金流出且股价下跌 · 看空"}
+    return {"key": "中性", "tone": "flat", "label": "资金流或股价方向不明显 · 暂不作判断"}
+
+
 _CURRENT_CACHE_TTL = 20.0
 _current_cache: dict[str, tuple[float, dict[str, Any]]] = {}
 _current_cache_lock = threading.Lock()

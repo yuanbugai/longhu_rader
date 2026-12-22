@@ -41,7 +41,7 @@ quotes / technical / fundflow / intraday / trade_signals
 | `lhb/quotes.py` | 实时行情；`market_prefix`、`fetch_quote`、`fetch_quotes` |
 | `lhb/fundflow.py` | 日级与分时资金流；`fetch_fund_flow`、`fetch_intraday_fund_flow` |
 | `lhb/intraday.py` | 个股分时与价格异动；`fetch_intraday` |
-| `lhb/intraday_market.py` | 热门股范围的盘口异动；`build_anomalies` |
+| `lhb/intraday_market.py` | 热门股范围的盘口异动，可选排除 ST/创业板；`build_anomalies` |
 | `lhb/holdings_alerts.py` | 持仓范围的盘口异动与优先级；`build_holding_alerts` |
 | `lhb/stock_intelligence.py` | 持仓概念、F10 主营业务/竞争力和巨潮公告；`build_holdings_intelligence`、`build_stock_intelligence` |
 | `lhb/trade_signals.py` | 规则化盘中买卖提示；`build_signals`、`build_previous_signals`（前一日日K近似回放，10 分钟缓存）、`evaluate_position` |
@@ -54,7 +54,7 @@ quotes / technical / fundflow / intraday / trade_signals
 
 ## 数据与成本口径
 
-- 默认回溯起点 `2026-12-16`，回看与默认展示窗口均为 30 天。
+- 默认回溯起点 `2026-12-16`，回看 60 天（数据覆盖起点 = 回溯起点 − 60 天），默认展示窗口 30 天。
 - 同步流程：抓取 → 同股同日多榜去重并选主披露 → 席位明细按 `TRADE_ID` 去重 → 入库 → 补前复权日K → 重建成本快照。
 - 成本主口径为 FIFO 剩余持仓成本；同时提供净额加权（对话口径）和买入加权交叉校验。实现与边界条件在 `analytics.compute_position_metrics` 和 `tests/test_cost_models.py`。
 - 交易日和展示时间必须按北京时间处理。
@@ -88,13 +88,15 @@ GET：
 | `/api/overview` | 首页汇总、热门股、游资榜、今日动向 |
 | `/api/stocks` | 热门股列表 |
 | `/api/stocks/{code}` | 个股成本、席位、龙虎榜记录和价格历史 |
-| `/api/stocks/{code}/extra` | 资金流、技术分析、分时、龙虎榜日聚合 |
+| `/api/stocks/{code}/extra` | 资金流、技术分析、分时、龙虎榜日聚合；含 `current_fund_flow` 供详情生成资金/涨跌组合提示，以及 `stock_unusual` 交易所异常波动记录 |
 | `/api/stocks/{code}/probability` | 实时概率 worker 输出 |
 | `/api/quote/{code}` | 实时行情与对子顶提示 |
 | `/api/seats`、`/api/seats/{alias}` | 席位列表与详情；详情中每条持仓组合附 `latest_event`、`change_pct`，并由 `web.py` 批量附加 `live_price` / `live_change_pct` 实时行情 |
 | `/api/records`、`/api/status` | 记录、同步日志与后台同步状态 |
-| `/api/intraday-anomalies`、`/api/trade-signals` | 盘口异动、买卖提示（含 `previous` 前一日对比） |
-| `/api/holdings` | 持仓分析 |
+| `/api/market-status` | 上证、深证、创业板、科创50指数行情、大盘状态与阈值异动 |
+| `/api/intraday-anomalies`、`/api/trade-signals` | 全市场盘口异动（不含 ST、*ST、S*ST/SST 及创业板 300/301 代码）、买卖提示（含 `previous` 前一日对比） |
+| `/api/holdings`、`/api/stock-search?q=` | 本机持仓分析/CRUD；返回 MA5/MA10 均线值供穿越播报；按名称、拼音或代码搜索 A 股，持仓可仅保存股票名称与代码 |
+| `/api/limit-up?date=` | 打板观察页：竞价、涨停、冲刺、连板、炸板、强势股池；数据源为东方财富公开行情接口 |
 | `/api/holdings/intraday-alerts` | 当前持仓的盘中重点异动与优先级 |
 | `/api/holdings/intelligence` | 当前持仓的概念分类与最新官方公告 |
 | `/api/stocks/{code}/intelligence` | 单只股票的概念、F10 业务说明与官方公告 |
@@ -126,7 +128,8 @@ LAN 模式通过 `X-Access-Token`、`lhb_token` Cookie 或 `?token=` 鉴权；`L
 - K 线链路：`stockExtraPayload` → `buildKlineChartHtml` → `renderKlineSlots`；悬停用 `handleKlineHover`，点击龙虎榜用 `handleKlineLhbClick` 与 `showKlineSeatPop`。
 - 顶部快速搜索：`renderStockSearchPop`、`syncStockSearchInputs`、`hideStockSearchPop`、`firstQuickSearchCode`。
 - 轮询：盘口异动 30 秒、买卖提示 60 秒、个股行情 8 秒、扩展包 30 秒、概率 15 秒、持仓 30 秒；离开视图时停止。
-- 持仓重点异动只在持仓页轮询，使用独立基线、独立系统通知标签和独立弹窗容器，不与首页全市场异动共享状态。
+- 持仓重点异动只在持仓页轮询，使用独立基线、独立系统通知标签和独立弹窗容器，不与首页全市场异动共享状态；MA5/MA10 上穿下破提醒使用持仓分析返回的实时价格/均线，在页面轮询间比较状态并只播报新穿越。
+- 全市场盘口异动接口排除 ST、*ST、S*ST/SST 名称及创业板 300/301 代码；持仓专属异动接口不排除，保留用户已添加持仓的提醒。
 - 持仓概念和公告按股票异步加载，不阻塞行情与盈亏；列表只展示最多 3 个优先概念，点击后打开详情弹窗。概念/公告缓存 5 分钟，F10 与巨潮 `orgId` 缓存 6 小时；公告外链只允许巨潮官方 PDF。
 
 ## 本地缓存与运行文件
@@ -144,5 +147,5 @@ LAN 模式通过 `X-Access-Token`、`lhb_token` Cookie 或 `?token=` 鉴权；`L
 
 - OCR 仅支持 Windows 10/11 的 `Windows.Media.Ocr`；无代码名称布局依赖腾讯 smartbox，东财基金搜索兜底；仅显示“市值 + 证券代码”的券商持仓概览页（如长江证券）走 `market_value` 布局，数量按市值÷现价估算，成本价留空由用户填写。
 - `technical.fetch_technical` 返回最多 90 根前复权日K；优先新鲜本地缓存，再远程数据，最后过期本地缓存。
-- 持仓与配对码只存在本机，不应进入测试数据或 Git。
+- 持仓与配对码只存在本机，不应进入测试数据或 Git；新持仓可只记录股票代码/名称，不要求成本或股数，历史记录中的可选数量/成本字段仅为兼容旧数据。
 - `web/app.js` 存在少量旧绘图死代码；清理前必须用 `rg` 确认无引用。

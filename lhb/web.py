@@ -28,9 +28,12 @@ from . import (
     holdings_ocr,
     intraday,
     intraday_market,
+    index_market,
+    limit_up,
     portfolio,
     quotes,
     stock_intelligence,
+    stock_unusual,
     technical,
     trade_signals,
 )
@@ -513,6 +516,42 @@ def make_handler(ctx: AppContext) -> type[BaseHTTPRequestHandler]:
                     payload["fund_flow"] = {"error": str(exc) or "资金流向暂时不可用"}
                     payload["fund_flow_daily"] = []
                 try:
+                    current_flow = fundflow.fetch_intraday_fund_flow(code)
+                    if current_flow and current_flow.get("error"):
+                        raise fundflow.FundFlowError(str(current_flow["error"]))
+                    current_flow["signal"] = fundflow.classify_flow_price(
+                        current_flow, current_flow.get("change_pct")
+                    )
+                    payload["current_fund_flow"] = current_flow
+                except Exception as exc:  # noqa: BLE001
+                    # On closed/non-trading days, use the latest completed trading day's flow.
+                    try:
+                        history = fundflow.fetch_fund_flow(code, days=3)
+                        completed = next(
+                            (item for item in reversed(history.get("days", [])) if item.get("date")),
+                            None,
+                        )
+                        if not completed:
+                            raise fundflow.FundFlowError("没有可用的上一交易日资金流向")
+                        completed = dict(completed)
+                        completed["signal"] = fundflow.classify_flow_price(
+                            completed, completed.get("change_pct")
+                        )
+                        completed["is_previous_day"] = True
+                        payload["current_fund_flow"] = completed
+                    except Exception as history_exc:  # noqa: BLE001
+                        payload["current_fund_flow"] = {
+                            "error": str(history_exc) or str(exc) or "资金流向暂时不可用"
+                        }
+                try:
+                    payload["stock_unusual"] = stock_unusual.fetch_stock_unusual(code)
+                except Exception as exc:  # noqa: BLE001
+                    payload["stock_unusual"] = {
+                        "code": code,
+                        "items": [],
+                        "error": str(exc) or "股票异动数据暂时不可用",
+                    }
+                try:
                     payload["technical"] = technical.fetch_technical(code)
                 except Exception as exc:  # noqa: BLE001
                     payload["technical"] = {"error": str(exc) or "技术指标暂时不可用"}
@@ -548,12 +587,27 @@ def make_handler(ctx: AppContext) -> type[BaseHTTPRequestHandler]:
                 if path == "/api/overview":
                     self._json(analytics.get_overview(conn, as_of=as_of, window_days=window))
                     return
+                if path in {"/api/market-status", "/api/market-status/"}:
+                    try:
+                        self._json(index_market.get_market_status())
+                    except index_market.IndexMarketError as exc:
+                        self._error(503, str(exc))
+                    return
+                if path in {"/api/market-anomalies", "/api/market-anomalies/"}:
+                    try:
+                        self._json(index_market.get_market_status())
+                    except index_market.IndexMarketError as exc:
+                        self._error(503, str(exc))
+                    return
                 if path == "/api/intraday-anomalies":
                     scope = analytics.get_window_stock_scope(
                         conn, as_of=as_of, window_days=window, famous_only=True
                     )
                     payload = intraday_market.build_anomalies(
-                        scope["codes"], scope["names"]
+                        scope["codes"],
+                        scope["names"],
+                        exclude_st=True,
+                        exclude_chinext=True,
                     )
                     payload["scope_as_of"] = scope["as_of"]
                     payload["window_start"] = scope["window_start"]
@@ -607,6 +661,30 @@ def make_handler(ctx: AppContext) -> type[BaseHTTPRequestHandler]:
                     payload["scope_as_of"] = scope["as_of"]
                     payload["window_start"] = scope["window_start"]
                     payload["window_end"] = scope["window_end"]
+                    self._json(payload)
+                    return
+                if path == "/api/limit-up" or path == "/api/limit-up/":
+                    date_text = _str_param(query, "date")
+                    if date_text and not re.fullmatch(r"\d{8}|\d{4}-\d{2}-\d{2}", date_text):
+                        raise ApiError("date 参数格式应为 YYYY-MM-DD 或 YYYYMMDD")
+                    try:
+                        payload = limit_up.build_limit_up_board(date_text or None)
+                    except limit_up.LimitUpError as exc:
+                        self._error(503, str(exc))
+                        return
+                    self._json(payload)
+                    return
+                if path == "/api/stock-search":
+                    q = _str_param(query, "q")
+                    if not q:
+                        self._json({"query": "", "items": []})
+                        return
+                    limit = _int_param(query, "limit", 10, 1, 20)
+                    try:
+                        payload = portfolio.search_stocks(q, limit=limit)
+                    except portfolio.PortfolioError as exc:
+                        self._error(503, str(exc))
+                        return
                     self._json(payload)
                     return
                 if path == "/api/holdings/intraday-alerts":
@@ -744,7 +822,10 @@ def make_handler(ctx: AppContext) -> type[BaseHTTPRequestHandler]:
                 payload = self._read_json_body()
                 try:
                     result = portfolio.upsert_holding(
-                        payload.get("code"), payload.get("quantity"), payload.get("cost")
+                        payload.get("code"),
+                        payload.get("quantity"),
+                        payload.get("cost"),
+                        payload.get("name"),
                     )
                 except portfolio.PortfolioError as exc:
                     self._error(400, str(exc))

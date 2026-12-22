@@ -54,7 +54,7 @@ TRUST_LOOPBACK = os.environ.get("LHB_TRUST_LOOPBACK", "1").lower() not in {
 CN_TZ = timezone(timedelta(hours=8), name="Asia/Shanghai")
 
 DEFAULT_TRACKING_START = os.environ.get("LHB_TRACKING_START", "2026-12-16")
-DEFAULT_LOOKBACK_DAYS = 30
+DEFAULT_LOOKBACK_DAYS = 60
 DEFAULT_WINDOW_DAYS = 30
 
 # 工作日盘后自动同步时间（北京时间）。若当天数据尚未发布，后面的时段会继续重试。

@@ -3,58 +3,68 @@
 > 这是跨电脑、跨 Agent 的实时工作记忆。开始任务前先读，结束任务前替换过期内容，不要追加聊天流水账。
 
 <!-- HANDOFF_META_START -->
-- 更新时间: 2026-12-21T06:30:44Z
-- 分支: `main`
-- 基线提交: `dc7127a64eed`
-- 快照包含变更: `CHANGELOG.md`, `data/lhb_radar.db`, `docs/ai/ARCHITECTURE.md`, `docs/ai/FEATURE_INDEX.md`, `docs/ai/HANDOFF.md`, `lhb/analytics.py`, `lhb/holdings_ocr.py`, `lhb/trade_signals.py`, `lhb/web.py`, `tests/test_holdings_ocr.py`, `tests/test_seat_detail.py`, `tests/test_stock_detail_events.py`, `tests/test_trade_signals.py`, `web/app.js`, `web/styles.css`
+- 更新时间: 2026-12-21T10:14:36Z
+- 分支: `codex/today-feature-updates`
+- 基线提交: `6f13e95a1134`
+- 快照包含变更: `data/lhb_radar.db`, `lhb/holdings_ocr.py`, `lhb/holdings_review.py`, `lhb/limit_up.py`, `lhb/portfolio.py`, `lhb/web.py`, `tests/test_holdings_review.py`, `tests/test_portfolio.py`, `web/app.js`, `web/styles.css`
 <!-- HANDOFF_META_END -->
 
 ## 当前目标
 
-在游资席位详情的“成本观察”中加入按成本、最新动向排序，并在每张股票卡片显示最新动向和当前股票涨跌幅。
+完成首页大盘提醒、股票详情资金流与交易所异动追踪，并将龙虎榜数据回看窗口扩大到 60 天、数据覆盖前移一个月；持仓行可打开个股详情，持仓均线穿越会弹窗播报，全市场盘中异动排除 ST 与创业板。
 
 ## 当前状态
 
-已完成。`get_seat_detail` 为每条持仓组合补充 `latest_event`（最近一次上榜的日期、方向、净额、买卖额）与 `change_pct`（日线最新涨跌幅）；`/api/seats/{alias}` 再批量拉取实时行情写入 `live_price` / `live_change_pct` / `live_timestamp` / `live_is_stale`。前端成本观察右上角新增排序下拉（默认、成本从低到高、成本从高到低、最新动向最近上榜优先），卡片新增红买绿卖的最新动向条，最新价后显示实时涨跌幅，FIFO 浮动盈亏按实时价重算。本机 8765 服务已重启。
+- 既有打板页与仅名称/代码持仓功能已落地；持仓股票名称和代码可点击并复用 `open-stock` 导航打开个股详情；持仓页用实时价格与 MA5/MA10 比较新上穿/下破，并以持仓提醒方式播报；全市场盘口异动排除 ST、*ST、S*ST/SST 与创业板 300/301 代码，持仓盘口提醒不排除；当前工作区仍含多轮未提交改动，`data/lhb_radar.db` 为不可提交的本机运行数据。
+- 本轮新增 `lhb/index_market.py`：东方财富拉取上证、深证、创业板、科创50指数；返回四指数等权综合状态，单指数 ±1.5% 快速波动、±2.5% 大幅波动提醒。
+- 新增 `/api/market-status`（及 `/api/market-anomalies` 兼容路径），顶栏展示大盘状态与指数涨跌幅，进入新异动或综合状态变化时弹出可关闭提醒；15 秒轮询。
+- Python 编译、JS 语法、23 项定向测试、`git diff --check` 通过；8793 独立服务健康检查成功，打板 API 返回六个池（当时各池 10–155 条），名称“中交”和拼音“zjfz”检索均返回匹配结果。真实浏览器冒烟尚未完成：Magpie Browser 未连接，需用户连接浏览器后再测交互与布局。
+- `DEFAULT_LOOKBACK_DAYS` 与 meta 的 `lookback_days` 已改为 60，数据覆盖起点由 2026-11-16 提前到 2026-10-17；已执行 backfill，47 个交易日、3138 条个股主记录、22492 条席位记录入库，记录起点仍为 2026-12-16。
+- 股票详情已新增东方财富交易所异常波动追踪卡片，展示公开异常波动/严重异动记录，暂无记录时显示空态。
 
 ## 用户意图与约束
 
-- 中文 UI 与回复；净买入用红色、净卖出用绿色。
-- 主程序仅标准库；前端原生单文件 JS，动态文本用 `esc()`/`attr()`。
+- 中文 UI 与回复；上涨/偏强红色，下跌/偏弱绿色。
+- 大盘状态及指数异动醒目显示在全局顶部，触发时必须有弹窗。
+- 主程序 Python 3.10+ 标准库；原生 JS 单文件，动态文本用 `esc()`、属性值用 `attr()`。
 - 不提交真实持仓、数据库运行变化、日志或构建产物。
 
 ## 已完成
 
-- `lhb/analytics.py`：`get_seat_detail` 为每个 position 增加 `latest_event` 和 `change_pct`。
-- `lhb/web.py`：`/api/seats/{alias}` 调用 `quotes.fetch_quotes` 批量为持仓组合附加实时行情，失败时静默回退日线数据。
-- `web/app.js`：新增 `seatSortOptions`、`sortSeatPositions`；`renderSeatDrawerHtml` 支持排序下拉、最新动向条和实时涨跌幅/重算浮动盈亏；`handleChange` 处理 `seat-sort` 并保持滚动位置。
-- `web/styles.css`：新增 `.seat-position-move`（`is-buy`/`is-sell`/`is-flat`）、`.seat-price-change`、`.seat-sort-tools`、`.seat-sort-select` 样式。
-- `tests/test_seat_detail.py`：验证席位详情返回 `latest_event` 与 `change_pct`。
-- 此前已完成：游资席位全屏与导航顺序调整、持仓截图 OCR、席位卡片改动、盘中买卖提示前一日对比及今日涨跌幅对照。
+- 新增 `lhb/index_market.py`、`tests/test_index_market.py` 和 `tests/test_stock_flow_signal.py`。
+- 更新 `lhb/web.py` 路由、`web/app.js`、`web/index.html`、`web/styles.css`，并调整架构/功能/变更文档。
+- `/api/stocks/{code}/extra` 新增 `current_fund_flow.signal`；现有资金流接口失败时不作方向判断。前端资金/涨跌提示跟随实时行情刷新。
 
 ## 关键决策
 
-- 排序在前端完成，后端默认仍保持“有估算持仓优先 + 活跃度降序”，避免影响其他调用方。
-- 实时行情由后端在席位详情接口内批量获取（每 50 只一批），无行情或接口失败时回退到日线 `change_pct`，不额外新增接口或前端轮询。
-- FIFO 浮动盈亏在存在实时价时按 `live_price / fifo_cost - 1` 前端重算，保证与显示的实时价一致。
+- 指数覆盖上证指数、深证成指、创业板指、科创50；四者等权平均只作为简化盘面状态，不代表官方市场广度指标。
+- 首份行情只建立基线，后续新出现的单指数阈值异常或综合状态切换才弹窗，避免刷新页面立即重复告警。
+- 市场异动弹窗使用独立根节点，不覆盖持仓编辑等已有模态框。
 
 ## 工作区变更
 
-本轮修改 `lhb/analytics.py`、`lhb/web.py`、`web/app.js`、`web/styles.css`、`tests/test_seat_detail.py`、`CHANGELOG.md`、`docs/ai/FEATURE_INDEX.md`、`docs/ai/ARCHITECTURE.md`、`docs/ai/HANDOFF.md`；工作区还包含此前未提交的 OCR、席位卡片、前一日对比、全屏席位等改动以及 `data/lhb_radar.db` 运行变化。未提交、未推送。
+本轮涉及 `lhb/index_market.py`、`lhb/stock_unusual.py`、`lhb/config.py`、`lhb/web.py`、`tests/test_index_market.py`、`tests/test_stock_unusual.py`、`tests/test_sync_selection.py`、`web/app.js`、`web/index.html`、`web/styles.css`、`CHANGELOG.md`、`docs/ai/ARCHITECTURE.md`、`docs/ai/FEATURE_INDEX.md`、`docs/ai/HANDOFF.md`、`docs/ai/STATE.md`。`data/lhb_radar.db` 仍必须排除提交。
 
 ## 验证结果
 
-- `python -m unittest tests.test_seat_detail tests.test_stock_detail_events -v`：2 项通过。
-- `python -m unittest discover -s tests -q`：100 项中 93 项通过，7 项 `test_agent_notifier` 因本机 PowerShell 输出编码错误失败，与本次改动无关；`git diff --check`：通过。
-- `node --check web/app.js`：通过。
-- 8765 服务 `/api/seats/章盟主?window=30`：105 条组合均带 `live_price` / `live_change_pct`（如 000678 实时 18.81 / +0.70%）、`change_pct`、`latest_event`，接口耗时约 0.9 秒。
-- headless Edge + CDP 冒烟（1600×1100）：成本观察排序下拉 4 个选项正常；默认首卡“襄阳轴承”显示“最新动向 12-17 净买入 +8042万 买 8254万 / 卖 212万”和“最新价（实时）18.81 +0.70%”（红色 `rgb(180,44,33)`）；成本升序首项 2.47、降序首项 114.60、最新动向排序前几项日期为 12-18 / 12-17；截图目视布局正常。
+- `python -m py_compile lhb/web.py lhb/fundflow.py lhb/index_market.py lhb/limit_up.py lhb/portfolio.py`、`node --check web/app.js`：通过。
+- `python -m unittest tests.test_stock_flow_signal tests.test_index_market tests.test_fundflow tests.test_limit_up tests.test_portfolio tests.test_holdings_review -q`：23 项通过。
+- 8793 独立服务 `/api/health` 返回正常；`/api/limit-up` 返回竞价、涨停、冲刺、连板、炸板、强势六个池；`/api/stock-search?q=中交` 与拼音 `zjfz` 均返回匹配项。
+- `python -m py_compile lhb/stock_unusual.py lhb/web.py`、`node --check web/app.js`：通过；`python -m unittest tests.test_stock_unusual tests.test_stock_flow_signal tests.test_fundflow tests.test_intraday tests.test_index_market -q`：17 项通过。
+- 8793 服务实测 `/api/stocks/002642/extra` 返回 `stock_unusual.items=[]` 正常空态；另以公开接口当前有记录的 920575 验证，返回已触发状态、偏离值、阈值和规则文本。服务已停止。
+- `python -m unittest tests.test_sync_selection tests.test_cost_models tests.test_app_startup -q`：15 项通过；60 天回看边界测试已同步更新。
+- backfill 实跑：2026-10-17 至 2026-12-22，47 个交易日、3138 条个股主记录、22492 条席位记录，275 只股票日K更新无错误；数据库最早交易日 2026-10-19，`coverage_start=2026-10-17`。
+- 持仓行的股票名称和代码已改为可点击按钮，复用 `open-stock` 打开个股详情；新服务已在 8765 重启且 `/api/health` 正常，尚未手动点击验证页面。
+- 新增 MA5/MA10 持仓穿越提醒与全市场异动 ST/创业板过滤；8765 健康检查和全市场异动过滤 API 冒烟通过。最近对本轮代码运行 52 项定向单测、`node --check web/app.js`、`git diff --check` 与 handoff 检查，均通过；均线弹窗未做手动浏览器交互验证。
 
 ## 下一步
 
-用户刷新页面并打开游资席位详情即可使用排序与卡片新增信息。
+1. 用户连接 Magpie Browser 后，验证持仓名称/代码点击打开详情及 MA5/MA10 穿越弹窗；不得编辑或提交真实持仓。
+2. 完成大盘顶部显示/弹窗及个股资金提示的浏览器检查；按需补测接口异常路径。
+3. 运行 `python scripts/handoff.py check`；提交/推送前排除数据库及其他敏感、无关改动，不可盲目使用全量暂存 checkpoint。
 
 ## 风险与待确认
 
-- 席位详情接口现在会请求实时行情，首次打开约增加 0.5–1 秒；行情不可用时自动回退日线数据。
-- 工作区存在多轮未提交改动与 `data/lhb_radar.db` 运行变化，未运行 `checkpoint --push`；跨设备同步前需按任务拆分暂存并排除数据库运行变化。
+- 东方财富指数 API 可能限流或字段变动；所有指数不可用时 API 失败，前端应保留重试。
+- 阈值和状态分档是本项目观察口径，非官方市场风险评级。
+- 之前全量测试的 7 项 `test_agent_notifier` 有本机 PowerShell UTF-8 解码错误，和本轮无关。

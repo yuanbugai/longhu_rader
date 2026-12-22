@@ -7,11 +7,13 @@ import math
 import os
 import re
 import threading
+import urllib.parse
+import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
-from . import config, fundflow, quotes, trade_signals
+from . import config, fundflow, holdings_review, quotes, technical, trade_signals
 from .config import now_cn
 
 
@@ -23,9 +25,18 @@ MAX_HOLDINGS = 60
 FLOW_WORKERS = 6
 STORE_VERSION = 1
 _store_lock = threading.RLock()
-SOURCE = "腾讯证券实时行情 + 新浪财经资金流向"
+SEARCH_URL = "https://smartbox.gtimg.cn/s3/"
+SEARCH_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+    ),
+    "Referer": "https://gu.qq.com/",
+    "Accept": "*/*",
+}
+SOURCE = "腾讯证券实时行情 + 新浪财经资金流向 + 日K技术指标"
 DISCLAIMER = (
-    "持仓盈亏按当前行情估算，未计交易费用、分红送转；盘口信号为规则化形态提示，"
+    "持有判断由盘中形态、主力资金流与技术指标规则化生成，只用于研究参考，"
     "不构成投资建议。"
 )
 
@@ -59,8 +70,10 @@ def _validate_code(code: Any) -> str:
     return text
 
 
-def _parse_quantity(value: Any) -> int:
-    if isinstance(value, bool) or value is None or value == "":
+def _parse_quantity(value: Any) -> int | None:
+    if value is None or value == "" or value == "-":
+        return None
+    if isinstance(value, bool):
         raise PortfolioError("持仓数量应为正整数")
     try:
         number = float(value)
@@ -76,8 +89,60 @@ def _parse_quantity(value: Any) -> int:
     return quantity
 
 
-def _parse_cost(value: Any) -> float:
-    if isinstance(value, bool) or value is None or value == "":
+def search_stocks(query: Any, limit: int = 10) -> dict[str, Any]:
+    """Search A-share stocks by name, pinyin or code via Tencent Smartbox."""
+    clean = str(query or "").strip()
+    empty = {"query": clean, "items": []}
+    if not clean:
+        return empty
+    if len(clean) > 24:
+        clean = clean[:24]
+    limit = max(1, min(20, int(limit or 10)))
+    params = urllib.parse.urlencode({"v": "2", "q": clean, "t": "all"})
+    request = urllib.request.Request(f"{SEARCH_URL}?{params}", headers=SEARCH_HEADERS)
+    try:
+        with urllib.request.urlopen(request, timeout=6.0) as response:
+            raw = response.read().decode("ascii", errors="replace")
+    except Exception as exc:  # noqa: BLE001
+        raise PortfolioError("股票搜索暂时不可用，请稍后重试") from exc
+    match = re.search(r'v_hint="([^"]*)"', raw)
+    hint = match.group(1) if match else ""
+    items: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for part in hint.split("^"):
+        fields = part.split("~")
+        if len(fields) < 5:
+            continue
+        market, code, escaped_name, pinyin, kind = [field.strip() for field in fields[:5]]
+        if market not in {"sh", "sz", "bj"} or not re.fullmatch(r"\d{6}", code):
+            continue
+        if not kind.startswith("GP-A") or code in seen:
+            continue
+        try:
+            name = json.loads(f'"{escaped_name}"')
+        except ValueError:
+            name = escaped_name
+        if not name:
+            continue
+        seen.add(code)
+        items.append(
+            {
+                "code": code,
+                "name": str(name),
+                "market": market,
+                "type": kind,
+                "pinyin": pinyin.lower(),
+            }
+        )
+        if len(items) >= limit:
+            break
+    return {"query": clean, "items": items}
+
+
+def _parse_cost(value: Any) -> float | None:
+    if value is None or value == "" or value == "-":
+        return None
+    if isinstance(value, bool):
         raise PortfolioError("成本价应为大于 0 的数字")
     try:
         number = float(value)
@@ -104,8 +169,10 @@ def _normalize_entry(entry: Any) -> dict[str, Any]:
         raise PortfolioError(f"持仓文件中有无效记录：{exc}") from exc
     created_at = entry.get("created_at") if isinstance(entry.get("created_at"), str) else None
     updated_at = entry.get("updated_at") if isinstance(entry.get("updated_at"), str) else None
+    name = entry.get("name").strip() if isinstance(entry.get("name"), str) and entry.get("name").strip() else None
     return {
         "code": code,
+        "name": name,
         "quantity": quantity,
         "cost": cost,
         "created_at": created_at or updated_at or _now(),
@@ -150,19 +217,25 @@ def list_holdings() -> list[dict[str, Any]]:
     return [dict(item) for item in sorted(store["holdings"], key=lambda item: item["code"])]
 
 
-def upsert_holding(code: Any, quantity: Any, cost: Any) -> dict[str, Any]:
+def upsert_holding(
+    code: Any, quantity: Any = None, cost: Any = None, name: Any = None
+) -> dict[str, Any]:
     clean_code = _validate_code(code)
-    clean_quantity = _parse_quantity(quantity)
     clean_cost = _parse_cost(cost)
+    clean_name = str(name).strip() if name is not None and str(name).strip() else None
     stamp = _now()
     with _store_lock:
         store = _load_store_unlocked()
         existing = next((item for item in store["holdings"] if item["code"] == clean_code), None)
+        clean_quantity = _parse_quantity(quantity)
+        if existing is not None and clean_quantity is None:
+            clean_quantity = existing.get("quantity")
         if existing is None:
             if len(store["holdings"]) >= MAX_HOLDINGS:
                 raise PortfolioError(f"最多保存 {MAX_HOLDINGS} 条持仓")
             existing = {
                 "code": clean_code,
+                "name": clean_name,
                 "quantity": clean_quantity,
                 "cost": clean_cost,
                 "created_at": stamp,
@@ -171,8 +244,12 @@ def upsert_holding(code: Any, quantity: Any, cost: Any) -> dict[str, Any]:
             store["holdings"].append(existing)
             created = True
         else:
-            existing["quantity"] = clean_quantity
-            existing["cost"] = clean_cost
+            if clean_name is not None:
+                existing["name"] = clean_name
+            if clean_quantity is not None:
+                existing["quantity"] = clean_quantity
+            if clean_cost is not None:
+                existing["cost"] = clean_cost
             existing["updated_at"] = stamp
             created = False
         store["version"] = STORE_VERSION
@@ -214,7 +291,9 @@ def upsert_many(items: Any, *, replace: bool = False) -> dict[str, Any]:
         if code in seen:
             raise PortfolioError(f"第 {index} 条：股票 {code} 重复")
         seen.add(code)
-        normalized.append({"code": code, "quantity": quantity, "cost": cost})
+        raw_name = item.get("name")
+        name = str(raw_name).strip() if isinstance(raw_name, str) and raw_name.strip() else None
+        normalized.append({"code": code, "name": name, "quantity": quantity, "cost": cost})
     with _store_lock:
         store = _load_store_unlocked()
         existing = {item["code"]: item for item in store["holdings"]}
@@ -233,8 +312,9 @@ def upsert_many(items: Any, *, replace: bool = False) -> dict[str, Any]:
                 retained.append(
                     {
                         "code": entry["code"],
-                        "quantity": entry["quantity"],
-                        "cost": entry["cost"],
+                        "name": entry["name"] if entry["name"] is not None else (old or {}).get("name"),
+                        "quantity": entry["quantity"] if entry["quantity"] is not None else (old or {}).get("quantity"),
+                        "cost": entry["cost"] if entry["cost"] is not None else (old or {}).get("cost"),
                         "created_at": created_at,
                         "updated_at": stamp,
                     }
@@ -251,6 +331,7 @@ def upsert_many(items: Any, *, replace: bool = False) -> dict[str, Any]:
                     created += 1
                     by_code[entry["code"]] = {
                         "code": entry["code"],
+                        "name": entry["name"],
                         "quantity": entry["quantity"],
                         "cost": entry["cost"],
                         "created_at": stamp,
@@ -258,8 +339,12 @@ def upsert_many(items: Any, *, replace: bool = False) -> dict[str, Any]:
                     }
                 else:
                     updated += 1
-                    old["quantity"] = entry["quantity"]
-                    old["cost"] = entry["cost"]
+                    if entry["name"] is not None:
+                        old["name"] = entry["name"]
+                    if entry["quantity"] is not None:
+                        old["quantity"] = entry["quantity"]
+                    if entry["cost"] is not None:
+                        old["cost"] = entry["cost"]
                     old["updated_at"] = stamp
             store["holdings"] = list(by_code.values())
             deleted = 0
@@ -276,6 +361,42 @@ def upsert_many(items: Any, *, replace: bool = False) -> dict[str, Any]:
     }
 
 
+def _technical_summary(technical_data: dict[str, Any] | None) -> dict[str, Any] | None:
+    if not technical_data:
+        return None
+    macd = technical_data.get("macd") or {}
+    averages = [
+        {
+            "period": item.get("period"),
+            "value": item.get("value"),
+            "position": item.get("position"),
+        }
+        for item in technical_data.get("moving_averages") or []
+        if item.get("period") in {5, 10}
+    ]
+    ma20 = next(
+        (
+            item
+            for item in technical_data.get("moving_averages") or []
+            if item.get("period") == 20
+        ),
+        None,
+    )
+    return {
+        "as_of": technical_data.get("as_of"),
+        "current_price": technical_data.get("current_price"),
+        "is_stale_quote": bool(technical_data.get("is_stale_quote")),
+        "ma_alignment": technical_data.get("ma_alignment"),
+        "macd_signal": macd.get("signal"),
+        "macd_signal_key": macd.get("signal_key"),
+        "macd_hist": macd.get("hist"),
+        "moving_averages": averages,
+        "ma20": ma20.get("value") if ma20 else None,
+        "ma20_position": ma20.get("position") if ma20 else None,
+        "ma20_distance_pct": ma20.get("distance_pct") if ma20 else None,
+    }
+
+
 def _empty_analysis() -> dict[str, Any]:
     return {
         "generated_at": _now(),
@@ -285,6 +406,7 @@ def _empty_analysis() -> dict[str, Any]:
         "unpriced_count": 0,
         "quote_error": None,
         "flow_failure_count": 0,
+        "technical_failure_count": 0,
         "summary": {
             "count": 0,
             "market_value": 0.0,
@@ -298,6 +420,7 @@ def _empty_analysis() -> dict[str, Any]:
             "flat": 0,
             "top1_weight_pct": 0.0,
             "top3_weight_pct": 0.0,
+            "review_counts": {"hold": 0, "watch": 0, "caution": 0, "exit": 0},
         },
         "analysis": {
             "observations": ["还没有录入持仓，点击“添加持仓”开始记录。"],
@@ -306,6 +429,10 @@ def _empty_analysis() -> dict[str, Any]:
             "worst": None,
             "sell_names": [],
             "buy_names": [],
+            "hold_names": [],
+            "watch_names": [],
+            "caution_names": [],
+            "exit_names": [],
         },
         "source": SOURCE,
         "disclaimer": DISCLAIMER,
@@ -333,7 +460,9 @@ def analyze_holdings() -> dict[str, Any]:
         if quote_map.get(code) and _opt_float(quote_map[code].get("price"))
     ]
     flow_days: dict[str, dict[str, Any]] = {}
+    technical_map: dict[str, dict[str, Any]] = {}
     flow_failure_count = 0
+    technical_failure_count = 0
 
     def load_flow(code: str) -> tuple[str, dict[str, Any] | None, str | None]:
         try:
@@ -342,35 +471,60 @@ def analyze_holdings() -> dict[str, Any]:
         except Exception as exc:  # noqa: BLE001
             return code, None, str(exc) or "资金流向暂不可用"
 
+    def load_technical(code: str) -> tuple[str, dict[str, Any] | None, str | None]:
+        try:
+            name = str((quote_map.get(code) or {}).get("name") or code)
+            return code, technical.fetch_technical(code, name=name), None
+        except Exception as exc:  # noqa: BLE001
+            return code, None, str(exc) or "技术指标暂不可用"
+
     if quoted_codes:
         with ThreadPoolExecutor(max_workers=min(FLOW_WORKERS, len(quoted_codes))) as pool:
-            results = list(pool.map(load_flow, quoted_codes))
-        for code, day, error in results:
+            flow_futures = [pool.submit(load_flow, code) for code in quoted_codes]
+            tech_futures = [pool.submit(load_technical, code) for code in quoted_codes]
+            flow_results = [future.result() for future in flow_futures]
+            tech_results = [future.result() for future in tech_futures]
+        for code, day, error in flow_results:
             if error or not day:
                 flow_failure_count += 1
                 continue
             flow_days[code] = day
+        for code, technical_data, error in tech_results:
+            if error or not technical_data:
+                technical_failure_count += 1
+                continue
+            technical_map[code] = technical_data
 
     items: list[dict[str, Any]] = []
     for entry in holdings:
         code = entry["code"]
-        quantity = entry["quantity"]
-        cost = entry["cost"]
+        quantity = entry.get("quantity")
+        cost = _opt_float(entry.get("cost"))
         quote = quote_map.get(code)
         price = _opt_float(quote.get("price")) if quote else None
         prev_close = _opt_float(quote.get("prev_close")) if quote else None
         low = _opt_float(quote.get("low")) if quote else None
-        cost_value = round(quantity * cost, 2)
+        cost_value = (
+            round(quantity * cost, 2)
+            if quantity is not None and cost is not None
+            else None
+        )
         quote_available = bool(price and price > 0)
-        if quote_available:
+        if quantity is None:
+            market_value = None
+            pnl = None
+            pnl_pct = None
+            today_pnl = None
+            today_pct = None
+        elif quote_available:
             market_value = round(quantity * price, 2)
-            pnl = round(market_value - cost_value, 2)
-            pnl_pct = round(pnl / cost_value * 100.0, 2) if cost_value > 0 else None
+            pnl = round(market_value - cost_value, 2) if cost_value is not None else None
+            pnl_pct = round(pnl / cost_value * 100.0, 2) if pnl is not None and cost_value else None
             today_pnl = round(quantity * (price - prev_close), 2) if prev_close else None
             today_pct = round((price / prev_close - 1.0) * 100.0, 2) if prev_close else None
         else:
-            market_value = cost_value
-            pnl = 0.0
+            market_value = cost_value if cost_value is not None else 0.0
+            pnl = 0.0 if cost_value is not None else None
             pnl_pct = None
             today_pnl = None
             today_pct = None
@@ -382,63 +536,64 @@ def analyze_holdings() -> dict[str, Any]:
         signal = evaluation.get("signal") if evaluation else None
         structure = evaluation.get("structure") if evaluation else None
         main_net_ratio = evaluation.get("main_net_ratio") if evaluation else None
-        items.append(
-            {
-                "code": code,
-                "name": str((quote or {}).get("name") or code),
-                "quantity": quantity,
-                "cost": cost,
-                "cost_value": cost_value,
-                "market_value": market_value,
-                "price": round(price, 3) if price is not None else None,
-                "prev_close": round(prev_close, 3) if prev_close is not None else None,
-                "change_pct": round((price / prev_close - 1.0) * 100.0, 2)
-                if price and prev_close
-                else None,
-                "high": round(metrics["high"], 3) if metrics else None,
-                "low": round(low, 3) if low is not None else None,
-                "average_price": round(metrics["average_price"], 3)
-                if metrics and metrics.get("average_price") is not None
-                else None,
-                "high_gain_pct": round(metrics["high_gain_pct"], 2) if metrics else None,
-                "pullback_pct": round(metrics["pullback_pct"], 2) if metrics else None,
-                "below_average_pct": round(metrics["below_average_pct"], 2)
-                if metrics and metrics.get("below_average_pct") is not None
-                else None,
-                "is_limit_up": bool(metrics.get("is_limit_up")) if metrics else False,
-                "pnl": pnl,
-                "pnl_pct": pnl_pct,
-                "today_pnl": today_pnl,
-                "today_pct": today_pct,
-                "weight_pct": 0.0,
-                "quote_available": quote_available,
-                "quote_stale": bool(quote and quote.get("is_stale")),
-                "quote_timestamp": (quote or {}).get("timestamp") or "",
-                "main_net": round(main_net, 2) if main_net is not None else None,
-                "main_net_ratio": round(main_net_ratio, 3) if main_net_ratio is not None else None,
-                "structure": structure,
-                "signal": signal,
-                "updated_at": entry.get("updated_at"),
-            }
-        )
+        tech_summary = _technical_summary(technical_map.get(code))
+        item = {
+            "code": code,
+            "name": str((quote or {}).get("name") or entry.get("name") or code),
+            "quantity": quantity,
+            "cost": cost,
+            "cost_value": cost_value,
+            "market_value": market_value,
+            "price": round(price, 3) if price is not None else None,
+            "prev_close": round(prev_close, 3) if prev_close is not None else None,
+            "change_pct": round((price / prev_close - 1.0) * 100.0, 2)
+            if price and prev_close
+            else None,
+            "high": round(metrics["high"], 3) if metrics else None,
+            "low": round(low, 3) if low is not None else None,
+            "average_price": round(metrics["average_price"], 3)
+            if metrics and metrics.get("average_price") is not None
+            else None,
+            "high_gain_pct": round(metrics["high_gain_pct"], 2) if metrics else None,
+            "pullback_pct": round(metrics["pullback_pct"], 2) if metrics else None,
+            "below_average_pct": round(metrics["below_average_pct"], 2)
+            if metrics and metrics.get("below_average_pct") is not None
+            else None,
+            "is_limit_up": bool(metrics.get("is_limit_up")) if metrics else False,
+            "pnl": pnl,
+            "pnl_pct": pnl_pct,
+            "today_pnl": today_pnl,
+            "today_pct": today_pct,
+            "weight_pct": 0.0,
+            "quote_available": quote_available,
+            "quote_stale": bool(quote and quote.get("is_stale")),
+            "quote_timestamp": (quote or {}).get("timestamp") or "",
+            "main_net": round(main_net, 2) if main_net is not None else None,
+            "main_net_ratio": round(main_net_ratio, 3) if main_net_ratio is not None else None,
+            "structure": structure,
+            "signal": signal,
+            "technical": tech_summary,
+            "updated_at": entry.get("updated_at"),
+        }
+        item["review"] = holdings_review.evaluate_holding(item, tech_summary)
+        items.append(item)
 
-    total_market_value = round(sum(item["market_value"] for item in items), 2)
-    total_cost = round(sum(item["cost_value"] for item in items), 2)
-    total_pnl = round(total_market_value - total_cost, 2)
+    total_market_value = round(sum(item["market_value"] or 0.0 for item in items), 2)
+    total_cost = round(sum(item["cost_value"] or 0.0 for item in items), 2)
+    total_pnl = round(sum(item["pnl"] or 0.0 for item in items), 2)
     total_pnl_pct = round(total_pnl / total_cost * 100.0, 2) if total_cost > 0 else None
     priced_items = [item for item in items if item["quote_available"]]
     today_pnl = round(sum(item["today_pnl"] for item in priced_items if item["today_pnl"] is not None), 2)
     today_base = sum(
         item["quantity"] * item["prev_close"]
         for item in priced_items
-        if item["prev_close"] is not None
+        if item["quantity"] is not None and item["prev_close"] is not None
     )
     today_pct = round(today_pnl / today_base * 100.0, 2) if today_base > 0 else None
     for item in items:
-        item["weight_pct"] = round(item["market_value"] / total_market_value * 100.0, 2) if total_market_value > 0 else 0.0
-    items.sort(key=lambda item: (item["weight_pct"], item["market_value"]), reverse=True)
-    winners = sum(1 for item in items if item["pnl"] > 0.005)
-    losers = sum(1 for item in items if item["pnl"] < -0.005)
+        item["weight_pct"] = round(item["market_value"] / total_market_value * 100.0, 2) if total_market_value and item["market_value"] is not None else 0.0
+    winners = sum(1 for item in items if item["pnl"] is not None and item["pnl"] > 0.005)
+    losers = sum(1 for item in items if item["pnl"] is not None and item["pnl"] < -0.005)
     flat = len(items) - winners - losers
     ranked = sorted(items, key=lambda item: item["weight_pct"], reverse=True)
     top1 = ranked[0] if ranked else None
@@ -448,34 +603,44 @@ def analyze_holdings() -> dict[str, Any]:
     priced_pnl_items = [item for item in items if item["pnl_pct"] is not None]
     best = max(priced_pnl_items, key=lambda item: item["pnl_pct"], default=None)
     worst = min(priced_pnl_items, key=lambda item: item["pnl_pct"], default=None)
+    review_counts = {
+        key: sum(1 for item in items if item["review"]["key"] == key)
+        for key in ("hold", "watch", "caution", "exit")
+    }
+    by_review = {
+        key: [item for item in items if item["review"]["key"] == key]
+        for key in ("hold", "watch", "caution", "exit")
+    }
+    items.sort(key=lambda item: (item["review"]["score"], -item["weight_pct"]))
 
     observations: list[str] = []
     unpriced_count = len(items) - len(priced_items)
     if quote_error:
-        observations.append("实时行情暂时不可用，未取到行情的持仓按成本估算。")
+        observations.append("实时行情暂时不可用，持有判断暂时只能参考日K技术指标。")
     elif unpriced_count:
-        observations.append(f"{unpriced_count} 只持仓暂无实时行情，市值暂按成本估算。")
+        observations.append(f"{unpriced_count} 只持仓暂无实时行情，持有判断未包含盘中信号。")
     if flow_failure_count:
-        observations.append(f"{flow_failure_count} 只持仓的主力资金流暂不可用，相关买卖信号未计算。")
-    if ranked:
-        if top1 is not None:
-            concentration = f"前三大持仓合计占比 {top3_weight:.1f}%"
-            if top3_weight >= 60:
-                concentration += "，集中度偏高"
-            if top1["weight_pct"] >= 40:
-                concentration += f"；第一大持仓 {top1['name']} 占比 {top1['weight_pct']:.1f}%"
-            observations.append(concentration + "。")
-        observations.append(f"当前 {winners} 只盈利、{losers} 只亏损、{flat} 只持平。")
+        observations.append(f"{flow_failure_count} 只持仓的主力资金流暂不可用，相关判断未体现资金流。")
+    if technical_failure_count:
+        observations.append(f"{technical_failure_count} 只持仓的技术指标暂不可用，持有判断主要参考盘中信号。")
+    if items:
+        observations.append(
+            f"继续持有 {review_counts['hold']} 只、持有观察 {review_counts['watch']} 只、"
+            f"谨慎持有 {review_counts['caution']} 只、考虑退出 {review_counts['exit']} 只。"
+        )
+        risk_items = [item for item in items if item["review"]["key"] in ("caution", "exit")]
+        if risk_items:
+            names = "、".join(
+                f"{item['name']}（{item['review']['label']}）" for item in risk_items[:4]
+            )
+            observations.append(f"优先留意：{names}。")
+        strong_items = by_review["hold"][:4]
+        if strong_items:
+            names = "、".join(item["name"] for item in strong_items)
+            observations.append(f"信号偏强：{names}。")
         if sell_items:
             names = "、".join(item["name"] for item in sell_items[:4])
             observations.append(f"{names} 出现卖出提示：冲高回落且主力资金净流出。")
-        if buy_items:
-            names = "、".join(item["name"] for item in buy_items[:4])
-            observations.append(f"{names} 出现买入提示：强势冲高且主力资金净流入。")
-        if best and best["pnl_pct"] is not None and best["pnl_pct"] > 0:
-            observations.append(f"最大浮盈：{best['name']}（{best['pnl_pct']:+.2f}%）。")
-        if worst and worst["pnl_pct"] is not None and worst["pnl_pct"] < 0:
-            observations.append(f"最大浮亏：{worst['name']}（{worst['pnl_pct']:+.2f}%）。")
 
     return {
         "generated_at": stamp,
@@ -485,6 +650,7 @@ def analyze_holdings() -> dict[str, Any]:
         "unpriced_count": unpriced_count,
         "quote_error": quote_error,
         "flow_failure_count": flow_failure_count,
+        "technical_failure_count": technical_failure_count,
         "summary": {
             "count": len(items),
             "market_value": total_market_value,
@@ -498,6 +664,7 @@ def analyze_holdings() -> dict[str, Any]:
             "flat": flat,
             "top1_weight_pct": round(top1["weight_pct"], 2) if top1 else 0.0,
             "top3_weight_pct": top3_weight,
+            "review_counts": review_counts,
         },
         "analysis": {
             "observations": observations[:8],
@@ -510,6 +677,10 @@ def analyze_holdings() -> dict[str, Any]:
             else None,
             "sell_names": [item["name"] for item in sell_items],
             "buy_names": [item["name"] for item in buy_items],
+            "hold_names": [item["name"] for item in by_review["hold"]],
+            "watch_names": [item["name"] for item in by_review["watch"]],
+            "caution_names": [item["name"] for item in by_review["caution"]],
+            "exit_names": [item["name"] for item in by_review["exit"]],
         },
         "source": SOURCE,
         "disclaimer": DISCLAIMER,

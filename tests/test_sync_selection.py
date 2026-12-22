@@ -116,7 +116,7 @@ class RangeTests(unittest.TestCase):
 
     def test_full_range_uses_tracking_start_minus_lookback(self):
         start, end = full_range(self.conn, date(2026, 12, 16))
-        self.assertEqual(start, date(2026, 11, 16))
+        self.assertEqual(start, date(2026, 10, 17))
         self.assertEqual(end, date(2026, 12, 16))
 
     def test_incremental_starts_two_days_before_coverage_end(self):
@@ -128,7 +128,7 @@ class RangeTests(unittest.TestCase):
 
     def test_incremental_without_coverage_uses_baseline(self):
         start, end = determine_incremental_range(self.conn, date(2026, 12, 16))
-        self.assertEqual(start, date(2026, 11, 16))
+        self.assertEqual(start, date(2026, 10, 17))
         self.assertEqual(end, date(2026, 12, 16))
 
 
