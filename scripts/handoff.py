@@ -135,6 +135,8 @@ def is_sensitive(path: str) -> bool:
     item = Path(path)
     lower_name = item.name.lower()
     lower_parts = {part.lower() for part in item.parts}
+    if lower_name == "holdings.json":
+        return item.as_posix().lower() != "data/holdings.json"
     if lower_name in SENSITIVE_NAMES:
         return True
     if item.suffix.lower() in SENSITIVE_SUFFIXES:

@@ -218,4 +218,4 @@ git diff --check
 git status --short
 ```
 
-确认暂存区没有 `data/access_token.txt`、`data/holdings.json`、日志、数据库临时文件、`build/` 或 `release/`。
+确认暂存区没有 `data/access_token.txt`、日志、数据库 WAL/SHM、`build/` 或 `release/`；`data/holdings.json` 仅在用户已授权同步持仓时纳入暂存区。

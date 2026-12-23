@@ -19,7 +19,7 @@
 3. 前端是 `web/app.js` 原生 JS 单文件，无 npm、构建步骤或外部库。动态文本必须用 `esc()`，属性值用 `attr()`。
 4. 时间固定北京时间 UTC+8，使用 `config.now_cn()` / `today_cn()` / `iso_now()`。
 5. `lhb/holdings_ocr.py` 的 `_PS_SCRIPT` 必须是纯 ASCII。
-6. 不提交 `data/access_token.txt`、`data/holdings.json`、日志、数据库 WAL、`build/`、`release/`。
+6. 需要跨设备同步的本机数据（当前包括 `data/lhb_radar.db` 与经用户授权同步的 `data/holdings.json`）随任务提交并推送；绝不提交 `data/access_token.txt`、日志、数据库 WAL/SHM、`build/`、`release/`。
 7. 不要整文件加载 `web/app.js`、`analytics.py` 等大文件；先用 `rg` 按函数名定位，再读命中附近代码。
 8. 修复要带针对性测试；完成后至少运行单元测试和 `node --check web\app.js`。涉及前端、服务启动或打包时按验证文档补做冒烟测试。
 9. 不在本文件追加会话日志。稳定事实写入架构或功能索引，已完成事项写入 `CHANGELOG.md`，当前状态写入 `STATE.md`。

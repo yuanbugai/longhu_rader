@@ -3,10 +3,10 @@
 > 这是跨电脑、跨 Agent 的实时工作记忆。开始任务前先读，结束任务前替换过期内容，不要追加聊天流水账。
 
 <!-- HANDOFF_META_START -->
-- 更新时间: 2026-12-21T10:14:36Z
+- 更新时间: 2026-12-23T01:12:15Z
 - 分支: `codex/today-feature-updates`
-- 基线提交: `6f13e95a1134`
-- 快照包含变更: `data/lhb_radar.db`, `lhb/holdings_ocr.py`, `lhb/holdings_review.py`, `lhb/limit_up.py`, `lhb/portfolio.py`, `lhb/web.py`, `tests/test_holdings_review.py`, `tests/test_portfolio.py`, `web/app.js`, `web/styles.css`
+- 基线提交: `37c51162ba9a`
+- 快照包含变更: `AGENTS.md`, `CHANGELOG.md`, `data/lhb_radar.db`, `docs/ai/ARCHITECTURE.md`, `docs/ai/HANDOFF.md`, `docs/ai/STATE.md`, `docs/ai/VERIFY.md`, `scripts/handoff.py`
 <!-- HANDOFF_META_END -->
 
 ## 当前目标
@@ -15,7 +15,7 @@
 
 ## 当前状态
 
-- 既有打板页与仅名称/代码持仓功能已落地；持仓股票名称和代码可点击并复用 `open-stock` 导航打开个股详情；持仓页用实时价格与 MA5/MA10 比较新上穿/下破，并以持仓提醒方式播报；全市场盘口异动排除 ST、*ST、S*ST/SST 与创业板 300/301 代码，持仓盘口提醒不排除；当前工作区仍含多轮未提交改动，`data/lhb_radar.db` 为不可提交的本机运行数据。
+- 既有打板页与仅名称/代码持仓功能已落地；持仓股票名称和代码可点击并复用 `open-stock` 导航打开个股详情；持仓页用实时价格与 MA5/MA10 比较新上穿/下破，并以持仓提醒方式播报；全市场盘口异动排除 ST、*ST、S*ST/SST 与创业板 300/301 代码，持仓盘口提醒不排除。当前请求已明确授权同步研究数据库与真实持仓文件；配对凭据仍不得提交。
 - 本轮新增 `lhb/index_market.py`：东方财富拉取上证、深证、创业板、科创50指数；返回四指数等权综合状态，单指数 ±1.5% 快速波动、±2.5% 大幅波动提醒。
 - 新增 `/api/market-status`（及 `/api/market-anomalies` 兼容路径），顶栏展示大盘状态与指数涨跌幅，进入新异动或综合状态变化时弹出可关闭提醒；15 秒轮询。
 - Python 编译、JS 语法、23 项定向测试、`git diff --check` 通过；8793 独立服务健康检查成功，打板 API 返回六个池（当时各池 10–155 条），名称“中交”和拼音“zjfz”检索均返回匹配结果。真实浏览器冒烟尚未完成：Magpie Browser 未连接，需用户连接浏览器后再测交互与布局。
@@ -27,7 +27,7 @@
 - 中文 UI 与回复；上涨/偏强红色，下跌/偏弱绿色。
 - 大盘状态及指数异动醒目显示在全局顶部，触发时必须有弹窗。
 - 主程序 Python 3.10+ 标准库；原生 JS 单文件，动态文本用 `esc()`、属性值用 `attr()`。
-- 不提交真实持仓、数据库运行变化、日志或构建产物。
+- 研究数据库与真实持仓文件按用户授权同步到 Git；不得提交 `data/access_token.txt`、日志、数据库 WAL/SHM 或构建产物。
 
 ## 已完成
 
@@ -43,7 +43,7 @@
 
 ## 工作区变更
 
-本轮涉及 `lhb/index_market.py`、`lhb/stock_unusual.py`、`lhb/config.py`、`lhb/web.py`、`tests/test_index_market.py`、`tests/test_stock_unusual.py`、`tests/test_sync_selection.py`、`web/app.js`、`web/index.html`、`web/styles.css`、`CHANGELOG.md`、`docs/ai/ARCHITECTURE.md`、`docs/ai/FEATURE_INDEX.md`、`docs/ai/HANDOFF.md`、`docs/ai/STATE.md`。`data/lhb_radar.db` 仍必须排除提交。
+本轮原有代码改动已在前序提交推送；当前研究数据库与同步规则文档可提交推送。`data/holdings.json` 的暂存操作被自动模式拦截，需用户在自动模式中单独批准后再公开；`data/access_token.txt`、日志和 SQLite WAL/SHM 始终排除。
 
 ## 验证结果
 
@@ -59,9 +59,9 @@
 
 ## 下一步
 
-1. 用户连接 Magpie Browser 后，验证持仓名称/代码点击打开详情及 MA5/MA10 穿越弹窗；不得编辑或提交真实持仓。
+1. 用户连接 Magpie Browser 后，验证持仓名称/代码点击打开详情及 MA5/MA10 穿越弹窗；浏览器冒烟不得编辑真实持仓文件。
 2. 完成大盘顶部显示/弹窗及个股资金提示的浏览器检查；按需补测接口异常路径。
-3. 运行 `python scripts/handoff.py check`；提交/推送前排除数据库及其他敏感、无关改动，不可盲目使用全量暂存 checkpoint。
+3. 本轮自动模式已拦截 `data/holdings.json` 的暂存；如用户通过自动模式单独批准，再纳入同步。当前只提交研究数据库与规则文档，排除凭据、日志和 SQLite WAL/SHM。
 
 ## 风险与待确认
 

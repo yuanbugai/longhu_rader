@@ -134,9 +134,10 @@ LAN 模式通过 `X-Access-Token`、`lhb_token` Cookie 或 `?token=` 鉴权；`L
 
 ## 本地缓存与运行文件
 
-- `data/lhb_radar.db`：历史数据库，可能未提交。
+- `data/lhb_radar.db`：历史研究数据库，跨设备同步时提交。
 - `data/famous_seats.json`：游资标签配置，可提交。
-- `data/access_token.txt`、`data/holdings.json`：秘密或个人数据，禁止提交。
+- `data/holdings.json`：真实持仓数据，按用户同步策略提交并推送；不进入测试数据。
+- `data/access_token.txt`：配对凭据，禁止提交。
 - `data/live_probability.json`：概率 worker 输出，不提交。
 - `research/probability/live_state/klines_live.csv.gz`：worker 实时日K缓存。
 - `research/probability/data/*.csv.gz`：研究数据缓存，不提交。
@@ -147,5 +148,5 @@ LAN 模式通过 `X-Access-Token`、`lhb_token` Cookie 或 `?token=` 鉴权；`L
 
 - OCR 仅支持 Windows 10/11 的 `Windows.Media.Ocr`；无代码名称布局依赖腾讯 smartbox，东财基金搜索兜底；仅显示“市值 + 证券代码”的券商持仓概览页（如长江证券）走 `market_value` 布局，数量按市值÷现价估算，成本价留空由用户填写。
 - `technical.fetch_technical` 返回最多 90 根前复权日K；优先新鲜本地缓存，再远程数据，最后过期本地缓存。
-- 持仓与配对码只存在本机，不应进入测试数据或 Git；新持仓可只记录股票代码/名称，不要求成本或股数，历史记录中的可选数量/成本字段仅为兼容旧数据。
+- 真实持仓文件可按用户同步策略进入 Git，但不应进入测试数据；配对码和 access token 只存在本机，禁止进入 Git。新持仓可只记录股票代码/名称，不要求成本或股数，历史记录中的可选数量/成本字段仅为兼容旧数据。
 - `web/app.js` 存在少量旧绘图死代码；清理前必须用 `rg` 确认无引用。
